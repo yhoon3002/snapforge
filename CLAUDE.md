@@ -1,0 +1,63 @@
+# Snapforge — Claude Code 프로젝트 가이드
+
+## 한 줄 소개
+주변 물건을 사진으로 찍으면 AI가 전투 스탯을 부여해 카드로 만드는 1:1 턴제 카드 배틀러 (네이티브 모바일, 2.5D).
+
+## 모노레포 구조
+- `apps/mobile`  — Flutter 클라이언트 (현재 주 작업)
+- `apps/backend` — FastAPI 서버 (Python, AI 런타임 포함). 파이썬 패키지명은 `app`
+- `ml`           — 학습/프롬프트/평가
+- `infra`, `docs`
+
+## 스택
+- 클라이언트: Flutter (Dart), Material 3 다크, 카메라/센서. (상태관리 riverpod·라우팅 go_router는 도입 예정, 아직 미사용)
+- 백엔드: FastAPI + SQLModel + PostgreSQL(pgvector) + Redis + ARQ
+- AI: VLM(속성 추출) → CLIP(디덥 임베딩) → 결정적 룰북 → Diffusion+LoRA(아트)
+
+## 절대 지켜야 할 게임 설계 규칙 (변경 금지)
+- 카드에 스칼라 "전투력"을 두지 않는다. 출력은 **타입·스탯분배·효과·레어도** 4가지뿐.
+- 모든 카드의 스탯 총량은 **100 고정**. AI는 4축(공격/체력/속도/특수) **분배만** 결정 → 절대 강자 없음.
+- 타입 상성(단일 순환): **금속 > 유기물 > 액체 > 전자 > 광물 > 금속** (유리 ×1.3 / 불리 ×0.8).
+- 효과는 물체 의미 → **큐레이션된 유한 풀**(가속/봉인/복사/충전/폭발/보호막/회복/간파…). 레어도 = 효과 등급(예산 불변), 강할수록 덱 코스트↑.
+- 카드는 고유 스노우플레이크가 아니다. 사진 → 임베딩 → **정규 카탈로그(canonical_item)** 와 pgvector 유사도 매칭. 같은 물건 = 하나의 canonical_item(아트·스탯 캐시). 유저는 참조 + **개인 레이어**(원본 사진/이름/강화 레벨)만 보유.
+- 정규 아이템당 변환은 **1회**, 이후 캐시 → 리롤 불가. 인기 물체는 자동 디플레(power_modifier).
+- 전투 덱은 **8장 고정** + 덱 예산 → 컬렉션 크기 ≠ 파워.
+
+전체 설계 문서: @docs/architecture.md
+
+## 코드 컨벤션
+- Flutter: Material 3. 색 투명도는 `Color.withValues(alpha:)` 사용 (`withOpacity` 금지, SDK ≥3.27). 화면은 작은 private 위젯으로 분해. 공용 위젯은 `lib/shared/`.
+- **데이터 심(seam) 유지**: UI는 지금 mock 데이터(`lib/data/mock`)를 직접 읽되, 이후 리포지토리 인터페이스 + riverpod 프로바이더로 감싸 **백엔드 OpenAPI 생성 클라이언트로 구현만 교체**한다. 지금 만든 UI를 버리지 않도록 이 심을 깨지 말 것.
+- 모델: `lib/data/models/game_models.dart` (CardElement, CardRarity, OwnedCard, RevealedCard + label/color 헬퍼).
+- 백엔드: SQLModel + async(asyncpg). 상수 STAT_BUDGET=100, MAX_DECK_SIZE=8, EMBED_DIM=512. DEBUG=true면 기동 시 테이블 자동 생성.
+
+## 현재 진행 상황
+백엔드 (`apps/backend`)
+- 도메인1 완료: `user`, `effect`, `canonical_item`(embedding VECTOR(512)), `user_card`, `deck`, `deck_card`. pgvector 확장 + enum + 테이블 생성/기동 확인.
+- 미구현: `conversion/rulebook.py`(피처→예산분배·타입·효과·레어도, 순수함수), 인증(JWT), 효과풀 시드, 나머지 4개 ERD 도메인, Alembic 마이그레이션.
+
+Flutter (`apps/mobile/lib`)
+- `core/theme/app_theme.dart` — AppColors + buildAppTheme(다크)
+- `features/shell/home_shell.dart` — 하단 5탭(홈/컬렉션/촬영/상점/프로필) IndexedStack
+- `features/home/home_screen.dart` — 홈 허브(HUD, 랭크 바, 덱 미리보기, 전투 시작)
+- `features/capture/capture_screen.dart` — 카메라 뷰파인더(camera 패키지) + 안티치트 배너 + 셔터
+- `features/capture/card_reveal_screen.dart` — 촬영 후 카드 공개(스탯 바 애니메이션, 찍은 사진 표시)
+- `features/collection/collection_screen.dart` + `card_detail_screen.dart` — 컬렉션 그리드 + 상세
+- `features/deck/deck_builder_screen.dart` — 덱 빌더(8슬롯 4×2, 컬렉션 피커 토글, 예산/저장조건). `deck_logic.dart`(순수: 예산·저장조건·사유), `data/deck_store.dart`(활성 덱 인메모리 심 = `deckStore` ChangeNotifier, mockDeck 시드). 홈 미리보기 탭→진입, 저장 시 store 구독으로 실시간 갱신.
+- `shared/card_widgets.dart` — StatBar, RarityPill, CostBadge, DottedSlot(공용 위젯)
+- 덱 코스트는 레어도 파생(`deckCostForRarity`: 커먼1/레어2/에픽3/레전더리4), 예산 상한 `kDeckBudgetMax=20`, `kMaxDeckSize=8`. 카드 식별은 임시로 `name` 키(추후 카드 id 교체 — 주석 표기).
+- 테스트: `test/deck_logic_test.dart`, `deck_store_test.dart`, `deck_builder_screen_test.dart`(전체 13개 통과).
+- 미구현 탭: 상점, 프로필. 미구현 화면: 2.5D 전투 보드.
+
+## 다음 작업 (우선순위)
+1. **2.5D 전투 보드**: 턴제 + 타입 상성/효과 반영.
+2. 백엔드 **conversion/rulebook.py**(외부 AI 없이 결정적, 단위 테스트 가능)부터 → 인증 → 나머지 도메인.
+3. 상점/프로필 화면.
+
+> 덱 빌더 후속(데이터 계층 교체 시): `deckBudget` 중복 계산·`_canAdd` 셀별 재계산은 컬렉션 규모↑ 시 최적화, 단일 덱→다중 덱 확장, 영속화(현재 인메모리). 설계/계획: `docs/superpowers/specs|plans/2026-06-16-deck-builder*`.
+
+## 개발 실행
+- 인프라: 루트에서 `docker compose up -d` (postgres+pgvector, redis)
+- 백엔드: `cd apps/backend && python -m uvicorn app.main:app --reload` (venv 활성화 후; `python -m` 필수 — 시스템 uvicorn 충돌 회피)
+- 모바일(시뮬레이터): `cd apps/mobile && flutter run` → hot reload `r`
+- 모바일(실기기 카메라 테스트): `flutter run --release -d <device-id>` — 디버그 attach가 iOS 26.5에서 불안정해서(Xcode 최신화 전까지) 릴리즈로 단독 실행해 확인.
