@@ -1,0 +1,62 @@
+import uuid
+from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Optional
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import Column
+from sqlmodel import Field, Relationship, SQLModel
+
+from .enums import ElementType, Rarity
+
+if TYPE_CHECKING:
+    from .effect import Effect
+    from .user import User
+    from .user_card import UserCard
+
+# 임베딩 차원은 테이블 정의 시점에 고정된다. CLIP 모델 교체 시 함께 수정.
+# OpenCLIP ViT-B-32 = 512, ViT-L-14 = 768
+EMBED_DIM = 512
+
+# 모든 카드의 고정 스탯 총 예산. 분배만 다르고 합은 항상 이 값.
+STAT_BUDGET = 100
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class CanonicalItem(SQLModel, table=True):
+    """공유 카탈로그 항목 — 디덥의 대상. 같은 물체를 찍은 사진 N장이 여기 하나로 접힌다."""
+
+    __tablename__ = "canonical_item"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    canonical_name: str = Field(index=True)            # 예: "물병"
+    embedding: Optional[list[float]] = Field(
+        default=None, sa_column=Column(Vector(EMBED_DIM))
+    )
+    art_url: Optional[str] = Field(default=None)       # 1회 생성·캐시된 게임 아트
+
+    element_type: ElementType = Field(default=ElementType.MINERAL, index=True)
+    rarity: Rarity = Field(default=Rarity.COMMON, index=True)
+
+    # 고정 예산 분배 (합 = STAT_BUDGET). 룰북이 결정적으로 계산해 저장.
+    base_attack: int = Field(default=25)
+    base_health: int = Field(default=25)
+    base_speed: int = Field(default=25)
+    base_special: int = Field(default=25)
+
+    deck_cost: int = Field(default=1)                  # 덱 예산 비용 (효과 강할수록 ↑)
+
+    capture_count: int = Field(default=0, index=True)  # 디플레이션 입력 (전역 촬영 횟수)
+    power_modifier: float = Field(default=1.0)         # 인기 디플레 배수 (숨김)
+
+    effect_id: Optional[uuid.UUID] = Field(default=None, foreign_key="effect.id")
+    discovered_by: Optional[uuid.UUID] = Field(default=None, foreign_key="user.id")
+
+    created_at: datetime = Field(default_factory=utcnow)
+
+    # 관계
+    effect: Optional["Effect"] = Relationship(back_populates="items")
+    discoverer: Optional["User"] = Relationship(back_populates="discovered_items")
+    instances: list["UserCard"] = Relationship(back_populates="canonical_item")

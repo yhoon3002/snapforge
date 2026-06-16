@@ -1,0 +1,238 @@
+import 'dart:io';
+
+import 'package:camera/camera.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../data/mock/mock_data.dart';
+import 'card_reveal_screen.dart';
+
+class CaptureScreen extends StatefulWidget {
+  const CaptureScreen({super.key});
+
+  @override
+  State<CaptureScreen> createState() => _CaptureScreenState();
+}
+
+class _CaptureScreenState extends State<CaptureScreen>
+    with WidgetsBindingObserver {
+  CameraController? _controller;
+  bool _noCamera = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        setState(() => _noCamera = true);
+        return;
+      }
+      final back = cameras.firstWhere(
+        (c) => c.lensDirection == CameraLensDirection.back,
+        orElse: () => cameras.first,
+      );
+      final controller =
+          CameraController(back, ResolutionPreset.high, enableAudio: false);
+      await controller.initialize();
+      if (!mounted) return;
+      setState(() => _controller = controller);
+    } catch (_) {
+      if (mounted) setState(() => _noCamera = true);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized) return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      c.dispose();
+      _controller = null;
+    } else if (state == AppLifecycleState.resumed) {
+      _initCamera();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _capture() async {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized || _busy) {
+      if (_noCamera) _openReveal(null); // 시뮬레이터: 사진 없이 mock 공개
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final file = await c.takePicture();
+      _openReveal(file.path);
+    } catch (_) {
+      // 필요 시 스낵바
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _openReveal(String? imagePath) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            CardRevealScreen(card: mockRevealedCard, imagePath: imagePath),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (controller != null && controller.value.isInitialized)
+            _CameraView(controller: controller)
+          else
+            _FallbackView(noCamera: _noCamera),
+          SafeArea(
+            child: Align(
+                alignment: Alignment.topCenter,
+                child: const _AntiCheatBanner()),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 32),
+                child: _ShutterButton(busy: _busy, onTap: _capture),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CameraView extends StatelessWidget {
+  final CameraController controller;
+  const _CameraView({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = controller.value.previewSize;
+    if (size == null) return const SizedBox.shrink();
+    return ClipRect(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(
+          width: size.height, // 세로 화면이라 가로/세로 교체
+          height: size.width,
+          child: CameraPreview(controller),
+        ),
+      ),
+    );
+  }
+}
+
+class _FallbackView extends StatelessWidget {
+  final bool noCamera;
+  const _FallbackView({required this.noCamera});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFF0A0A0C),
+      child: Center(
+        child: noCamera
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.no_photography_outlined,
+                      size: 40, color: Colors.white.withValues(alpha: 0.4)),
+                  const SizedBox(height: 10),
+                  Text('카메라를 찾을 수 없어요\n실기기에서 확인해 주세요',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.5),
+                          fontSize: 12)),
+                ],
+              )
+            : const CircularProgressIndicator(),
+      ),
+    );
+  }
+}
+
+class _AntiCheatBanner extends StatelessWidget {
+  const _AntiCheatBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.screen_rotation, size: 16, color: AppColors.gold),
+          const SizedBox(width: 8),
+          Text('폰을 천천히 움직여 실물인지 확인해요',
+              style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.9), fontSize: 12)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShutterButton extends StatelessWidget {
+  final bool busy;
+  final VoidCallback onTap;
+  const _ShutterButton({required this.busy, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: busy ? null : onTap,
+      child: Container(
+        width: 74,
+        height: 74,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 4),
+        ),
+        child: Center(
+          child: busy
+              ? const SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 3, color: Colors.white))
+              : Container(
+                  width: 56,
+                  height: 56,
+                  decoration: const BoxDecoration(
+                      shape: BoxShape.circle, color: Colors.white),
+                ),
+        ),
+      ),
+    );
+  }
+}

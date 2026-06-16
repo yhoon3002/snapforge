@@ -1,0 +1,11 @@
+{
+  "folders": [
+    { "name": "mobile",  "path": "apps/mobile" },
+    { "name": "backend", "path": "apps/backend" },
+    { "name": "ml",      "path": "ml" },
+    { "name": "root",    "path": "." }
+  ],
+  "settings": {
+    "python.defaultInterpreterPath": "apps/backend/.venv/bin/python"
+  }
+}
