@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/models/game_models.dart';
 import '../../data/mock/mock_data.dart';
 import '../../data/deck_store.dart';
+import '../../shared/card_widgets.dart';
 import '../deck/deck_builder_screen.dart';
 import '../deck/deck_logic.dart';
 
@@ -202,14 +203,23 @@ class _CardThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-      ),
-      child:
-          Center(child: Icon(card.icon, color: colorForElement(card.element))),
+    return Stack(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+          ),
+          child: Center(
+              child: Icon(card.icon, color: colorForElement(card.element))),
+        ),
+        Positioned(
+          top: 2,
+          right: 2,
+          child: CostBadge(cost: card.deckCost, size: 16),
+        ),
+      ],
     );
   }
 }

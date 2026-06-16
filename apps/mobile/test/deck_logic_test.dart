@@ -72,6 +72,12 @@ void main() {
       expect(canSaveDeck(deck), isFalse);
       expect(deckSaveBlockReason(deck), '예산 초과 6');
     });
+
+    test('8장 초과면 두 함수가 일관되게 저장 불가 + 사유', () {
+      final deck = _deckOf(List.filled(9, CardRarity.common));
+      expect(canSaveDeck(deck), isFalse);
+      expect(deckSaveBlockReason(deck), '8장을 초과했습니다');
+    });
   });
 
   group('wouldExceedBudget', () {
