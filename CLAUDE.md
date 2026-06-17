@@ -46,14 +46,18 @@ Flutter (`apps/mobile/lib`)
 - `features/deck/deck_builder_screen.dart` — 덱 빌더(8슬롯 4×2, 컬렉션 피커 토글, 예산/저장조건). `deck_logic.dart`(순수: 예산·저장조건·사유), `data/deck_store.dart`(활성 덱 인메모리 심 = `deckStore` ChangeNotifier, mockDeck 시드). 홈 미리보기 탭→진입, 저장 시 store 구독으로 실시간 갱신.
 - `shared/card_widgets.dart` — StatBar, RarityPill, CostBadge, DottedSlot(공용 위젯)
 - 덱 코스트는 레어도 파생(`deckCostForRarity`: 커먼1/레어2/에픽3/레전더리4), 예산 상한 `kDeckBudgetMax=20`, `kMaxDeckSize=8`. 카드 식별은 임시로 `name` 키(추후 카드 id 교체 — 주석 표기).
-- 테스트: `test/deck_logic_test.dart`, `deck_store_test.dart`, `deck_builder_screen_test.dart`(전체 13개 통과).
-- 미구현 탭: 상점, 프로필. 미구현 화면: 2.5D 전투 보드.
+- `features/battle/sim/` — **순수 Dart 전투 시뮬 코어**(사이클 A, 스펙 1–6단계). 실시간(클래시 로얄식) `BattleSim`: 결정적 틱 파이프라인(에너지→입력FIFO→타깃·이동·교전·사망→승리), 레인 스코프 전방 타깃팅 + 구조물 타깃 순서(레인타워→킹)로 킹 수렴, 에너지/핸드 큐(RNG-free), 시드 RNG, `Commander`/`AiCommander`/`BattleRunner`(입력 인터페이스 공통 → PvP는 교체). `lib/features/battle/` 외엔 의존 없음. **렌더·HUD·홈 통합·효과 미구현.**
+- `CardElement`/`elementMultiplier`는 `lib/data/models/card_element.dart`(순수, no flutter)로 분리, `game_models.dart`가 re-export → 기존 사용처 무수정.
+- 테스트: `test/deck_logic_test.dart`·`deck_store_test.dart`·`deck_builder_screen_test.dart`(덱 빌더), `test/battle/*`(전투 시뮬 골든·리플레이·순수성 가드 포함). 전체 통과.
+- 미구현 탭: 상점, 프로필. 미구현: 전투 렌더/화면(사이클 B), 효과 ability(사이클 C).
 
 ## 다음 작업 (우선순위)
-1. **2.5D 전투 보드**: 턴제 + 타입 상성/효과 반영.
-2. 백엔드 **conversion/rulebook.py**(외부 AI 없이 결정적, 단위 테스트 가능)부터 → 인증 → 나머지 도메인.
-3. 상점/프로필 화면.
+1. **전투 사이클 B — 렌더 + 통합**: Flame 플레이스홀더 렌더(시뮬 `BattleState` 소비)·HUD·보간, 홈 "전투 시작"→`BattleScreen` 연동(`DeckStore` 활성 덱 + AI 덱 로드)·결과 화면. `OwnedCard→UnitSpec` 어댑터 추가. pubspec `flame`.
+2. **전투 사이클 C — 효과 ability**: 보호막·회복·가속·폭발 → 충전/반사/봉인/간파. ability 컴포넌트로 점진 추가(특수 비례).
+3. 백엔드 **conversion/rulebook.py**(외부 AI 없이 결정적, 단위 테스트 가능)부터 → 인증 → 나머지 도메인.
+4. 상점/프로필 화면.
 
+> 참고: 게임 방향이 **턴제 → 실시간(CR식)**으로 전환됨. 전투 설계 source-of-truth: `docs/battle-phase1-spec.md`, 사이클 A 설계/계획: `docs/superpowers/specs|plans/2026-06-17-battle-sim-cycle-a*`.
 > 덱 빌더 후속(데이터 계층 교체 시): `deckBudget` 중복 계산·`_canAdd` 셀별 재계산은 컬렉션 규모↑ 시 최적화, 단일 덱→다중 덱 확장, 영속화(현재 인메모리). 설계/계획: `docs/superpowers/specs|plans/2026-06-16-deck-builder*`.
 
 ## 개발 실행
