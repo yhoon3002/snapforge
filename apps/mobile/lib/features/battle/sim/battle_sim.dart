@@ -2,8 +2,10 @@ import 'battle_config.dart';
 import 'battle_field.dart';
 import 'battle_state.dart';
 import 'battle_rng.dart';
+import 'combat.dart';
 import 'entity.dart';
 import 'input.dart';
+import 'targeting.dart';
 import 'unit_spec.dart';
 
 /// 결정적 입력 기반 전투 시뮬. tick()은 고정 1/30s.
@@ -50,7 +52,7 @@ class BattleSim {
     _tick++;
     _regenEnergy();
     _processInputs();
-    // (Task 12) 타깃/이동/교전/사망
+    _stepEntities();
     // (Task 13) 승리 판정
   }
 
@@ -102,6 +104,56 @@ class BattleSim {
     setEnergy(getEnergy() - spec.cost);
     queue.removeAt(handIndex);
     queue.add(d.cardId);
+  }
+
+  void _stepEntities() {
+    final ordered = [..._entities]..sort((a, b) => a.id.compareTo(b.id));
+
+    // 1) 타깃 획득 + 이동(비구조). 구조물은 타깃만(이동 없음, attacking 상태).
+    for (final e in ordered) {
+      if (!e.isAlive) continue;
+      final target = acquireTarget(e, _entities);
+      e.targetId = target?.id;
+      if (target == null) {
+        if (!e.isStructure) e.state = EntityState.moving;
+        continue;
+      }
+      if (e.isStructure) {
+        e.state = EntityState.attacking;
+      } else {
+        stepToward(e, target);
+      }
+    }
+
+    // 2) 교전(id 오름차순). cooldown>0이면 감소만, 0이면 공격 후 interval로 리셋.
+    for (final e in ordered) {
+      if (!e.isAlive || e.targetId == null) continue;
+      Entity? target;
+      for (final c in _entities) {
+        if (c.id == e.targetId) {
+          target = c;
+          break;
+        }
+      }
+      if (target == null || !target.isAlive) continue;
+      if (e.pos.distanceTo(target.pos) > e.range) continue;
+      if (e.attackCooldownTicks > 0) {
+        e.attackCooldownTicks--;
+        continue;
+      }
+      final died = applyAttack(e, target);
+      e.attackCooldownTicks = e.attackIntervalTicks;
+      if (died && target.isStructure) {
+        if (e.owner == Owner.me) {
+          _meCrowns++;
+        } else {
+          _aiCrowns++;
+        }
+      }
+    }
+
+    // 3) 사망 제거
+    _entities.removeWhere((e) => !e.isAlive);
   }
 
   List<String> _handOf(List<String> queue) =>
