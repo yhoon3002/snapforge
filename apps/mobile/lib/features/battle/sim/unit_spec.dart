@@ -1,0 +1,32 @@
+import '../../../data/models/card_element.dart';
+
+/// 효과 식별자. 사이클 A는 none만 사용(효과 ability는 사이클 C).
+enum EffectId { none }
+
+/// 시뮬 입력 계약(순수). OwnedCard→UnitSpec 어댑터는 사이클 B.
+class UnitSpec {
+  final String cardId;
+  final CardElement element;
+  final int attack;
+  final int health;
+  final int speed;
+  final int special;
+  final int cost; // 배치 에너지 비용 = deckCost(1~4)
+  final EffectId effect;
+  const UnitSpec({
+    required this.cardId,
+    required this.element,
+    required this.attack,
+    required this.health,
+    required this.speed,
+    required this.special,
+    required this.cost,
+    this.effect = EffectId.none,
+  });
+}
+
+/// 한 진영의 덱(배치 후보 8장). 핸드 큐의 소스.
+class DeckSpec {
+  final List<UnitSpec> cards;
+  const DeckSpec(this.cards);
+}
