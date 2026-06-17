@@ -85,6 +85,7 @@ class BattleController extends ChangeNotifier {
       _acc -= _tickDuration;
       steps++;
     }
+    if (_current.result != null) _acc = 0; // 종료 시 alpha 0으로 고정(보간 잔류 방지)
     notifyListeners();
   }
 

@@ -24,9 +24,9 @@ class BattleGame extends FlameGame {
   @override
   void render(Canvas canvas) {
     super.render(canvas);
-    // canvasSize는 Game.canvasSize — 실제 플러터 위젯 픽셀 크기(Vector2).
-    // FlameGame.size는 camera.viewport.virtualSize로 오버라이드되므로
-    // 화면 물리 크기에는 canvasSize를 사용해야 한다.
+    // canvasSize = LayoutBuilder constraints(논리 픽셀, device-independent) — 위젯 박스 크기.
+    // FlameGame.size는 camera.viewport.virtualSize(카메라 공간)로 오버라이드되므로
+    // 실제 위젯 박스 크기에는 canvasSize를 쓴다. (입력 측 context.size와 동일 논리 좌표계)
     final cs = canvasSize;
     final vp = BattleViewport(screenSize: Size(cs.x, cs.y));
     _drawField(canvas, vp, cs.x, cs.y);
