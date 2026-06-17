@@ -16,6 +16,7 @@ void main() {
     store.addListener(() => notified++);
 
     const card = OwnedCard(
+      id: '테스트',
       name: '테스트',
       element: CardElement.metal,
       rarity: CardRarity.legendary,

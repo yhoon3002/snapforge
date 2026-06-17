@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:snapforge/features/deck/deck_logic.dart';
 
 OwnedCard _card(String name, CardRarity rarity) => OwnedCard(
+      id: name,
       name: name,
       element: CardElement.metal,
       rarity: rarity,

@@ -5,6 +5,7 @@ import '../../data/models/game_models.dart';
 import '../../data/mock/mock_data.dart';
 import '../../data/deck_store.dart';
 import '../../shared/card_widgets.dart';
+import '../battle/battle_screen.dart';
 import '../deck/deck_builder_screen.dart';
 import '../deck/deck_logic.dart';
 
@@ -33,7 +34,16 @@ class HomeScreen extends StatelessWidget {
               ),
               const Spacer(),
               FilledButton.icon(
-                onPressed: () {},
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => BattleScreen(
+                        playerDeck: deckStore.activeDeck,
+                        seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
+                      ),
+                    ),
+                  );
+                },
                 icon: const Icon(Icons.bolt),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.gold,

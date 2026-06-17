@@ -138,6 +138,7 @@ class RevealedCard {
 }
 
 class OwnedCard {
+  final String id;
   final String name;
   final CardElement element;
   final CardRarity rarity;
@@ -150,6 +151,7 @@ class OwnedCard {
   final String effectName;
   final String effectDesc;
   const OwnedCard({
+    required this.id,
     required this.name,
     required this.element,
     required this.rarity,

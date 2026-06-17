@@ -45,6 +45,7 @@ const mockRevealedCard = RevealedCard(
 
 const mockCollection = <OwnedCard>[
   OwnedCard(
+      id: 'oc-01',
       name: '낡은 손목시계',
       element: CardElement.metal,
       rarity: CardRarity.rare,
@@ -57,6 +58,7 @@ const mockCollection = <OwnedCard>[
       effectName: '가속',
       effectDesc: '전투 시작 시 속도 +2'),
   OwnedCard(
+      id: 'oc-02',
       name: '머그컵',
       element: CardElement.mineral,
       rarity: CardRarity.common,
@@ -69,6 +71,7 @@ const mockCollection = <OwnedCard>[
       effectName: '없음',
       effectDesc: '특수 효과 없음'),
   OwnedCard(
+      id: 'oc-03',
       name: '열쇠',
       element: CardElement.metal,
       rarity: CardRarity.common,
@@ -81,6 +84,7 @@ const mockCollection = <OwnedCard>[
       effectName: '봉인',
       effectDesc: '상대 효과 1턴 봉인'),
   OwnedCard(
+      id: 'oc-04',
       name: '전구',
       element: CardElement.electronic,
       rarity: CardRarity.rare,
@@ -93,6 +97,7 @@ const mockCollection = <OwnedCard>[
       effectName: '충전',
       effectDesc: '매 턴 특수 게이지 +1'),
   OwnedCard(
+      id: 'oc-05',
       name: '가위',
       element: CardElement.metal,
       rarity: CardRarity.common,
@@ -105,6 +110,7 @@ const mockCollection = <OwnedCard>[
       effectName: '없음',
       effectDesc: '특수 효과 없음'),
   OwnedCard(
+      id: 'oc-06',
       name: '물병',
       element: CardElement.liquid,
       rarity: CardRarity.common,
@@ -117,6 +123,7 @@ const mockCollection = <OwnedCard>[
       effectName: '회복',
       effectDesc: '턴 종료 시 체력 회복'),
   OwnedCard(
+      id: 'oc-07',
       name: '배터리',
       element: CardElement.electronic,
       rarity: CardRarity.epic,
@@ -129,6 +136,7 @@ const mockCollection = <OwnedCard>[
       effectName: '충전',
       effectDesc: '특수 게이지 +2'),
   OwnedCard(
+      id: 'oc-08',
       name: '화분',
       element: CardElement.organic,
       rarity: CardRarity.common,
@@ -141,6 +149,7 @@ const mockCollection = <OwnedCard>[
       effectName: '없음',
       effectDesc: '특수 효과 없음'),
   OwnedCard(
+      id: 'oc-09',
       name: '손거울',
       element: CardElement.mineral,
       rarity: CardRarity.epic,
@@ -153,6 +162,7 @@ const mockCollection = <OwnedCard>[
       effectName: '복사',
       effectDesc: '상대 효과 1회 복사'),
   OwnedCard(
+      id: 'oc-10',
       name: '방패 장난감',
       element: CardElement.metal,
       rarity: CardRarity.rare,
@@ -165,6 +175,7 @@ const mockCollection = <OwnedCard>[
       effectName: '보호막',
       effectDesc: '첫 피해 1회 무효'),
   OwnedCard(
+      id: 'oc-11',
       name: '안경',
       element: CardElement.mineral,
       rarity: CardRarity.common,
@@ -177,6 +188,7 @@ const mockCollection = <OwnedCard>[
       effectName: '간파',
       effectDesc: '상대 다음 행동 공개'),
   OwnedCard(
+      id: 'oc-12',
       name: '자물쇠',
       element: CardElement.metal,
       rarity: CardRarity.rare,
