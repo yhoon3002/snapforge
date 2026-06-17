@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
+import 'card_element.dart';
+export 'card_element.dart';
 
 /// 전투 덱은 8장 고정. 백엔드 MAX_DECK_SIZE=8 미러.
 const int kMaxDeckSize = 8;
 
 /// 덱 예산 상한.
 const int kDeckBudgetMax = 20;
-
-enum CardElement { metal, organic, liquid, electronic, mineral }
 
 Color colorForElement(CardElement e) {
   switch (e) {
