@@ -22,10 +22,14 @@ Entity _u(int id, Owner o, Lane lane, Vec2 pos, {int speed = 20}) => Entity.unit
       pos: pos,
     );
 
-List<Entity> _aiTowers() => [
-      for (final s in BattleField.towersFor(Owner.ai))
-        Entity.structure(id: 100 + s.lane.hashCode, spec: s)
-    ];
+List<Entity> _aiTowers() {
+  final specs = BattleField.towersFor(Owner.ai);
+  // 인덱스 기반 고유 id(enum hashCode 의존 제거).
+  return [
+    for (var i = 0; i < specs.length; i++)
+      Entity.structure(id: 100 + i, spec: specs[i])
+  ];
+}
 
 void main() {
   test('옆 레인 적은 무시(레인 스코프) — 같은 레인 구조물로 폴백', () {

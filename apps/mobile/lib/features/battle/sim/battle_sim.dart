@@ -1,7 +1,6 @@
 import 'battle_config.dart';
 import 'battle_field.dart';
 import 'battle_state.dart';
-import 'battle_rng.dart';
 import 'combat.dart';
 import 'entity.dart';
 import 'input.dart';
@@ -10,7 +9,6 @@ import 'unit_spec.dart';
 
 /// 결정적 입력 기반 전투 시뮬. tick()은 고정 1/30s.
 class BattleSim {
-  final BattleRng rng;
   final List<Entity> _entities = [];
   final List<BattleInput> _pending = [];
 
@@ -27,15 +25,20 @@ class BattleSim {
   int _nextId = 1;
   BattleResult? _result;
 
+  // seed: 사이클 A 시뮬은 RNG 미사용(핸드=큐, 전투 변동 없음). 결정적 구성 식별 +
+  // 사이클 B 확률 로직(있다면) 대비로 파라미터는 유지(현재 미사용).
   BattleSim({
     required DeckSpec meDeck,
     required DeckSpec aiDeck,
     required int seed,
-  })  : rng = BattleRng(seed),
-        _meQueue = [for (final c in meDeck.cards) c.cardId],
+  })  : _meQueue = [for (final c in meDeck.cards) c.cardId],
         _aiQueue = [for (final c in aiDeck.cards) c.cardId],
         _meSpecs = {for (final c in meDeck.cards) c.cardId: c},
         _aiSpecs = {for (final c in aiDeck.cards) c.cardId: c} {
+    assert(meDeck.cards.length >= BattleConfig.handSize,
+        '덱은 최소 handSize(${BattleConfig.handSize})장 필요');
+    assert(aiDeck.cards.length >= BattleConfig.handSize,
+        '덱은 최소 handSize(${BattleConfig.handSize})장 필요');
     for (final o in [Owner.me, Owner.ai]) {
       for (final t in BattleField.towersFor(o)) {
         _entities.add(Entity.structure(id: _nextId++, spec: t));
@@ -112,7 +115,7 @@ class BattleSim {
     // 1) 타깃 획득 + 이동(비구조). 구조물은 타깃만(이동 없음, attacking 상태).
     for (final e in ordered) {
       if (!e.isAlive) continue;
-      final target = acquireTarget(e, _entities);
+      final target = acquireTarget(e, ordered); // 정렬된 목록으로 결정적 동점 처리
       e.targetId = target?.id;
       if (target == null) {
         if (!e.isStructure) e.state = EntityState.moving;
@@ -161,6 +164,12 @@ class BattleSim {
         _entities.any((e) => e.isKing && e.owner == Owner.me && e.isAlive);
     final aiKingAlive =
         _entities.any((e) => e.isKing && e.owner == Owner.ai && e.isAlive);
+    if (!aiKingAlive && !meKingAlive) {
+      // 양측 킹이 같은 틱에 동시 파괴 → 무승부(무승부 철학 일관).
+      _result = BattleResult(
+          BattleWinner.draw, BattleEndReason.kingDestroyed, _tick);
+      return;
+    }
     if (!aiKingAlive) {
       _result = BattleResult(
           BattleWinner.me, BattleEndReason.kingDestroyed, _tick);
