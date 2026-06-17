@@ -53,7 +53,7 @@ class BattleSim {
     _regenEnergy();
     _processInputs();
     _stepEntities();
-    // (Task 13) 승리 판정
+    _checkVictory();
   }
 
   void _regenEnergy() {
@@ -154,6 +154,34 @@ class BattleSim {
 
     // 3) 사망 제거
     _entities.removeWhere((e) => !e.isAlive);
+  }
+
+  void _checkVictory() {
+    final meKingAlive =
+        _entities.any((e) => e.isKing && e.owner == Owner.me && e.isAlive);
+    final aiKingAlive =
+        _entities.any((e) => e.isKing && e.owner == Owner.ai && e.isAlive);
+    if (!aiKingAlive) {
+      _result = BattleResult(
+          BattleWinner.me, BattleEndReason.kingDestroyed, _tick);
+      return;
+    }
+    if (!meKingAlive) {
+      _result = BattleResult(
+          BattleWinner.ai, BattleEndReason.kingDestroyed, _tick);
+      return;
+    }
+    if (_tick >= BattleConfig.matchDurationTicks) {
+      if (_meCrowns > _aiCrowns) {
+        _result = BattleResult(
+            BattleWinner.me, BattleEndReason.crownsOnTimeout, _tick);
+      } else if (_aiCrowns > _meCrowns) {
+        _result = BattleResult(
+            BattleWinner.ai, BattleEndReason.crownsOnTimeout, _tick);
+      } else {
+        _result = BattleResult(BattleWinner.draw, BattleEndReason.draw, _tick);
+      }
+    }
   }
 
   List<String> _handOf(List<String> queue) =>
