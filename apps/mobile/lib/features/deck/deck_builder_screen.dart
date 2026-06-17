@@ -23,8 +23,8 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     _draft = List.of(deckStore.activeDeck);
   }
 
-  // TODO(backend): 이름 키 대신 카드 id로 식별하도록 교체.
-  bool _inDraft(OwnedCard c) => _draft.any((d) => d.name == c.name);
+  // 카드 id로 식별(안정 고유 키).
+  bool _inDraft(OwnedCard c) => _draft.any((d) => d.id == c.id);
 
   bool _canAdd(OwnedCard c) =>
       _draft.length < kMaxDeckSize && !wouldExceedBudget(_draft, c);
@@ -32,7 +32,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   void _toggle(OwnedCard c) {
     setState(() {
       if (_inDraft(c)) {
-        _draft.removeWhere((d) => d.name == c.name);
+        _draft.removeWhere((d) => d.id == c.id);
       } else if (_canAdd(c)) {
         _draft.add(c);
       }

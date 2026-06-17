@@ -22,15 +22,9 @@ class DeckStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// mockDeck의 카드 이름을 mockCollection의 OwnedCard로 해석해 시드.
-  // TODO(backend): 이름 키 대신 카드 id로 매칭하도록 교체.
-  static List<OwnedCard> _seedFromMock() {
-    final byName = {for (final c in mockCollection) c.name: c};
-    return [
-      for (final c in mockDeck.cards)
-        if (byName[c.name] != null) byName[c.name]!,
-    ];
-  }
+  // mockCollection 앞 kMaxDeckSize장을 초기 활성 덱으로 시드(id 기반, 안정).
+  static List<OwnedCard> _seedFromMock() =>
+      mockCollection.take(kMaxDeckSize).toList();
 }
 
 /// 앱 전역 단일 인스턴스.
