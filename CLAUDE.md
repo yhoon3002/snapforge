@@ -34,15 +34,18 @@
 ## 현재 진행 상황
 백엔드 (`apps/backend`)
 - 도메인1 완료: `user`, `effect`, `canonical_item`(embedding VECTOR(512)), `user_card`, `deck`, `deck_card`. pgvector 확장 + enum + 테이블 생성/기동 확인.
-- 미구현: `conversion/rulebook.py`(피처→예산분배·타입·효과·레어도, 순수함수), 인증(JWT), 효과풀 시드, 나머지 4개 ERD 도메인, Alembic 마이그레이션.
+- **촬영→카드 파이프라인 thin-slice(무상태, DB 없음)**: `POST /api/v1/cards/generate-from-photo`(multipart) → `services/card_pipeline.generate_card` = `integrations/claude_card`(멀티모달 드래프트, `parse_draft`=펜스제거+실패시 fallback) → `services/card_normalize`(**예산 불변**: 합100·축[10,70] 클램프·재분배·잔차 보정·효과풀→none·rarity=효과티어; 순수, pytest 10) → 스프라이트(**FAL_KEY 있으면** `integrations/fal_gen`[flux img2img]+`fal_bg`[rembg], **없으면** ① stub=입력 사진 echo) → `schemas/card.GeneratedCardResponse`{...+spriteBase64}. 키는 `.env`(CLAUDE_API_KEY·CLAUDE_MODEL·FAL_KEY, 미커밋). 테스트: `DEBUG=false pytest`(정규화·parse_draft·엔드포인트 mock = 16). 설계/계획: `docs/superpowers/specs|plans/2026-06-18-capture-character-pipeline*`.
+- 미구현: `conversion/rulebook.py`(결정적 룰북, 현재는 Claude가 카드 직접 반환=approach a), dedup(CLIP/pgvector)·캐싱 DB, 인증(JWT), 효과풀 시드, 나머지 4개 ERD 도메인, Alembic 마이그레이션.
 
 Flutter (`apps/mobile/lib`)
 - `core/theme/app_theme.dart` — AppColors + buildAppTheme(다크)
 - `features/shell/home_shell.dart` — 하단 5탭(홈/컬렉션/촬영/상점/프로필) IndexedStack
 - `features/home/home_screen.dart` — 홈 허브(HUD, 랭크 바, 덱 미리보기, 전투 시작)
-- `features/capture/capture_screen.dart` — 카메라 뷰파인더(camera 패키지) + 안티치트 배너 + 셔터
-- `features/capture/card_reveal_screen.dart` — 촬영 후 카드 공개(스탯 바 애니메이션, 찍은 사진 표시)
-- `features/collection/collection_screen.dart` + `card_detail_screen.dart` — 컬렉션 그리드 + 상세
+- `features/capture/capture_screen.dart` — 카메라 뷰파인더 + 안티치트 배너 + 셔터. **촬영→`data/card_gen_service`(http seam, POST 사진→백엔드)→"제작 중…"→생성 OwnedCard로 리빌**.
+- `features/capture/card_reveal_screen.dart` — 촬영 후 카드 공개(스탯 바 애니메이션 + **생성 아트 `artBytes`** 표시). 생성 카드면 "수집"→`collectionStore.add`.
+- `data/card_gen_service.dart`(응답 JSON→`OwnedCard` 매핑, `kBackendBaseUrl`=실기기는 맥 LAN IP), `data/collection_store.dart`(`CollectionStore` ChangeNotifier, mock 시드+`add`, 전역 `collectionStore`). `OwnedCard.artBytes`(생성 스프라이트, null→`icon` 폴백). 컬렉션·전투 `cardLookup`은 collectionStore에서 읽음.
+- 전투 빌보드는 **생성 스프라이트 이미지** 표시: `battle_game.onLoad`에서 cardId당 1회 `ui.Image` 디코드 캐시(`_artCache`, 프레임당 디코드 금지) → `_drawArtImage`(E/F 경로의 `_drawIcon` 자리만 교체, 위치·스케일·flash·bob·VFX 그대로), artBytes 없으면 아이콘 폴백.
+- `features/collection/collection_screen.dart` + `card_detail_screen.dart` — 컬렉션 그리드(collectionStore 구독, artBytes 이미지) + 상세
 - `features/deck/deck_builder_screen.dart` — 덱 빌더(8슬롯 4×2, 컬렉션 피커 토글, 예산/저장조건). `deck_logic.dart`(순수: 예산·저장조건·사유), `data/deck_store.dart`(활성 덱 인메모리 심 = `deckStore` ChangeNotifier, mockCollection 앞 8장 시드). 홈 미리보기 탭→진입, 저장 시 store 구독으로 실시간 갱신.
 - `shared/card_widgets.dart` — StatBar, RarityPill, CostBadge, DottedSlot(공용 위젯)
 - 덱 코스트는 레어도 파생(`deckCostForRarity`: 커먼1/레어2/에픽3/레전더리4), 예산 상한 `kDeckBudgetMax=20`, `kMaxDeckSize=8`. 카드 식별은 `OwnedCard.id`(안정 고유 키, name 아님).
@@ -66,6 +69,7 @@ Flutter (`apps/mobile/lib`)
 
 ## 개발 실행
 - 인프라: 루트에서 `docker compose up -d` (postgres+pgvector, redis)
-- 백엔드: `cd apps/backend && python -m uvicorn app.main:app --reload` (venv 활성화 후; `python -m` 필수 — 시스템 uvicorn 충돌 회피)
+- 백엔드: `cd apps/backend && python -m uvicorn app.main:app --reload` (venv 활성화 후; `python -m` 필수 — 시스템 uvicorn 충돌 회피). 백엔드 테스트는 `DEBUG=false pytest`(lifespan의 init_db 회피).
+- 촬영→카드 파이프라인: `apps/backend/.env`에 `CLAUDE_API_KEY`(필수)·`FAL_KEY`(②, 없으면 ① 사진 echo). 모바일 `data/card_gen_service.dart`의 `kBackendBaseUrl`을 실기기 테스트 시 맥 LAN IP로. 카메라라 실기기에서 end-to-end 확인.
 - 모바일(시뮬레이터): `cd apps/mobile && flutter run` → hot reload `r`
 - 모바일(실기기 카메라 테스트): `flutter run --release -d <device-id>` — 디버그 attach가 iOS 26.5에서 불안정해서(Xcode 최신화 전까지) 릴리즈로 단독 실행해 확인.
