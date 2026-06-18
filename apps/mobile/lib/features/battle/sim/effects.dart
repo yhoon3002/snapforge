@@ -12,7 +12,17 @@ class CrownDelta {
 
 /// periodic 효과(매 틱) — healAura. id순 호출 전제.
 void applyPeriodicEffects(List<Entity> ordered) {
-  // C3에서 구현.
+  for (final src in ordered) {
+    if (!src.isAlive || src.effect != EffectId.healAura) continue;
+    final heal = src.special * BattleConfig.healPerSecK / BattleConfig.tickRate;
+    if (heal <= 0) continue;
+    for (final e in ordered) {
+      // 아군 유닛만(구조물 제외)
+      if (e.owner != src.owner || !e.isAlive || e.isStructure) continue;
+      if (e.pos.distanceTo(src.pos) > BattleConfig.auraRadius) continue;
+      e.hp = (e.hp + heal).clamp(0.0, e.maxHp); // 가산+clamp(교환법칙)
+    }
+  }
 }
 
 /// on-deploy 효과 — shield. 배치 직후 호출.
