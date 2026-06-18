@@ -26,6 +26,7 @@ class BattleGame extends FlameGame {
   final Map<int, _Strike> _strikes = {}; // 근접 잽 모션(id별)
   final List<_DamageNumber> _damageNumbers = []; // 떠오르는 -X/+X
   final List<_Burst> _bursts = []; // explode 폭발 버스트
+  final Map<int, double> _healAccum = {}; // 회복 누적(틱당 <1이라 누적해 +X 1회 표시)
   int _lastVfxTick = -1; // VFX 스폰을 sim 틱당 1회로 게이트(렌더 프레임 중복 방지)
 
   @override
@@ -89,14 +90,23 @@ class BattleGame extends FlameGame {
           _bursts.add(_Burst(e.pos.x, e.pos.y));
         }
       }
-      // 회복 → 초록 +X.
+      // 회복 → 초록 +X. 틱당 회복이 <1이라(special·K/tickRate) 누적해 정수 도달 시 1회 표시.
       controller.healAmountsThisStep().forEach((id, amt) {
-        final e = snap[id] ?? prevSnap[id];
-        if (e != null && amt >= 1) {
-          _damageNumbers
-              .add(_DamageNumber(e.pos.x, e.pos.y, amt.round(), heal: true));
+        final acc = (_healAccum[id] ?? 0) + amt;
+        final whole = acc.floor();
+        if (whole >= 1) {
+          final e = snap[id] ?? prevSnap[id];
+          if (e != null) {
+            _damageNumbers
+                .add(_DamageNumber(e.pos.x, e.pos.y, whole, heal: true));
+          }
+          _healAccum[id] = acc - whole; // 잔여 이월
+        } else {
+          _healAccum[id] = acc;
         }
       });
+      // 사라진 엔티티 누적 정리(맵 무한 증가 방지)
+      _healAccum.removeWhere((id, _) => !snap.containsKey(id));
     }
     // 에이징·만료(매 프레임, 렌더 타이머).
     for (final p in _projectiles) {
@@ -131,6 +141,7 @@ class BattleGame extends FlameGame {
     final cs = canvasSize;
     final vp = BattleViewport(screenSize: Size(cs.x, cs.y));
     _drawField(canvas, vp, cs.x, cs.y);
+    _drawAura(canvas, vp); // healAura 지면 글로우(유닛 아래)
     _drawEntities(canvas, vp);
     _drawGhosts(canvas, vp);
     _drawProjectiles(canvas, vp);
@@ -328,6 +339,18 @@ class BattleGame extends FlameGame {
             ..color = const Color(0xFFFF8A3D).withValues(alpha: a));
       canvas.drawCircle(c, rad * 0.5,
           Paint()..color = const Color(0xFFFFC857).withValues(alpha: a * 0.5));
+    }
+  }
+
+  /// healAura 소스 발밑 연초록 글로우(상태 구동·매 프레임·약한 펄스) — 힐러 상시 신호.
+  void _drawAura(Canvas canvas, BattleViewport vp) {
+    for (final e in controller.state.entities) {
+      if (e.effect != EffectId.healAura) continue;
+      final sc = vp.scaleAt(e.pos.y);
+      final ground = vp.logicalToScreen(Vec2(e.pos.x, e.pos.y));
+      final r = (20.0 + 3.0 * math.sin(_elapsed * 4.0)) * sc; // 약한 펄스
+      canvas.drawCircle(ground, r,
+          Paint()..color = const Color(0xFF49D17A).withValues(alpha: 0.18));
     }
   }
 

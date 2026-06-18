@@ -29,6 +29,7 @@ void applyPeriodicEffects(List<Entity> ordered) {
 }
 
 /// on-deploy 효과 — shield. 배치 직후 호출.
+/// 순회는 삽입 순서(정렬 X)지만 `shieldHp +=`(가산)이라 결과 순서 무관 → 결정성 OK.
 void applyDeployEffect(Entity deployed, List<Entity> entities) {
   switch (deployed.effect) {
     case EffectId.shield:

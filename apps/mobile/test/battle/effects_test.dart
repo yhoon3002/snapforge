@@ -106,6 +106,40 @@ void main() {
     expect(t.hp, 100); // 99 + 2*heal > maxHp → clamp
   });
 
+  test('healAura: 소스 순서 바꿔도 동일(교환법칙 직접 검증)', () {
+    double run(bool reversed) {
+      final s1 = _unit(1, Owner.me, const Vec2(0, 0),
+          effect: EffectId.healAura, special: 30, health: 100);
+      final s2 = _unit(2, Owner.me, const Vec2(0, 0),
+          effect: EffectId.healAura, special: 17, health: 100);
+      final t = _unit(3, Owner.me, const Vec2(0, 0), health: 100)..hp = 40;
+      applyPeriodicEffects(reversed ? [s2, s1, t] : [s1, s2, t]);
+      return t.hp;
+    }
+
+    expect(run(false), closeTo(run(true), 1e-12));
+  });
+
+  test('shield: 부여 순서 바꿔도 동일(stack 교환법칙)', () {
+    double run(bool reversed) {
+      final a = _unit(1, Owner.me, const Vec2(0, 0),
+          effect: EffectId.shield, special: 13);
+      final b = _unit(2, Owner.me, const Vec2(0, 0),
+          effect: EffectId.shield, special: 29);
+      final all = [a, b];
+      if (reversed) {
+        applyDeployEffect(b, all);
+        applyDeployEffect(a, all);
+      } else {
+        applyDeployEffect(a, all);
+        applyDeployEffect(b, all);
+      }
+      return a.shieldHp;
+    }
+
+    expect(run(false), closeTo(run(true), 1e-12));
+  });
+
   test('healAura: 아군 구조물 제외(유닛만)', () {
     final tower = Entity.structure(id: 9, spec: BattleField.towersFor(Owner.me).first)
       ..hp = 100;
@@ -147,6 +181,18 @@ void main() {
     expect(enemyUnit.hp, lessThan(100)); // 피해
     expect(tower.hp, lessThanOrEqualTo(0)); // 파괴
     expect(crowns.me, 1); // me 폭발이 ai 구조물 파괴
+  });
+
+  test('explode: ai 폭발이 me 구조물 파괴 시 crowns.ai 귀속(반대 분기)', () {
+    final tower = Entity.structure(id: 9, spec: BattleField.towersFor(Owner.me).first)
+      ..hp = 5;
+    final aiBomb = _unit(1, Owner.ai, Vec2(tower.pos.x, tower.pos.y),
+        effect: EffectId.explode, special: 50)
+      ..hp = 0;
+    final crowns = resolveDeaths([aiBomb, tower]);
+    expect(tower.hp, lessThanOrEqualTo(0));
+    expect(crowns.ai, 1);
+    expect(crowns.me, 0);
   });
 
   test('explode AoE에 elementMultiplier 적용(typed, 공격과 일관)', () {
