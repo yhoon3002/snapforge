@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../data/collection_store.dart';
 import '../../data/models/game_models.dart';
 import 'dart:io';
 
 class CardRevealScreen extends StatelessWidget {
   final RevealedCard card;
   final String? imagePath;
-  const CardRevealScreen({super.key, required this.card, this.imagePath});
+
+  /// 생성 카드(있으면 아트=artBytes·"수집"이 collectionStore.add). null=미리보기.
+  final OwnedCard? generated;
+  const CardRevealScreen(
+      {super.key, required this.card, this.imagePath, this.generated});
 
   @override
   Widget build(BuildContext context) {
@@ -18,12 +23,15 @@ class CardRevealScreen extends StatelessWidget {
           child: Column(
             children: [
               const Spacer(),
-              _RevealCard(card: card, imagePath: imagePath),
+              _RevealCard(card: card, imagePath: imagePath, generated: generated),
               const Spacer(),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () {
+                    if (generated != null) collectionStore.add(generated!);
+                    Navigator.of(context).pop();
+                  },
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.gold,
                     foregroundColor: const Color(0xFF412402),
@@ -31,7 +39,7 @@ class CardRevealScreen extends StatelessWidget {
                     textStyle: const TextStyle(
                         fontSize: 16, fontWeight: FontWeight.w600),
                   ),
-                  child: const Text('컬렉션에 추가'),
+                  child: Text(generated != null ? '수집' : '컬렉션에 추가'),
                 ),
               ),
             ],
@@ -45,7 +53,8 @@ class CardRevealScreen extends StatelessWidget {
 class _RevealCard extends StatelessWidget {
   final RevealedCard card;
   final String? imagePath;
-  const _RevealCard({required this.card, this.imagePath});
+  final OwnedCard? generated;
+  const _RevealCard({required this.card, this.imagePath, this.generated});
 
   @override
   Widget build(BuildContext context) {
@@ -82,13 +91,15 @@ class _RevealCard extends StatelessWidget {
               child: SizedBox(
                 width: 96,
                 height: 96,
-                child: imagePath != null
-                    ? Image.file(File(imagePath!), fit: BoxFit.cover)
-                    : Container(
-                        color: Colors.black.withValues(alpha: 0.3),
-                        child: Icon(Icons.inventory_2_outlined,
-                            size: 44, color: colorForElement(card.element)),
-                      ),
+                child: generated?.artBytes != null
+                    ? Image.memory(generated!.artBytes!, fit: BoxFit.cover)
+                    : (imagePath != null
+                        ? Image.file(File(imagePath!), fit: BoxFit.cover)
+                        : Container(
+                            color: Colors.black.withValues(alpha: 0.3),
+                            child: Icon(Icons.inventory_2_outlined,
+                                size: 44, color: colorForElement(card.element)),
+                          )),
               ),
             ),
           ),

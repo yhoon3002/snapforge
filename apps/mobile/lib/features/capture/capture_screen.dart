@@ -1,10 +1,9 @@
-import 'dart:io';
-
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../data/mock/mock_data.dart';
+import '../../data/card_gen_service.dart';
+import '../../data/models/game_models.dart';
 import 'card_reveal_screen.dart';
 
 class CaptureScreen extends StatefulWidget {
@@ -71,28 +70,47 @@ class _CaptureScreenState extends State<CaptureScreen>
   Future<void> _capture() async {
     final c = _controller;
     if (c == null || !c.value.isInitialized || _busy) {
-      if (_noCamera) _openReveal(null); // 시뮬레이터: 사진 없이 mock 공개
+      if (_noCamera) {
+        _showError('카메라가 필요해요 — 실기기에서 촬영해 주세요');
+      }
       return;
     }
-    setState(() => _busy = true);
+    setState(() => _busy = true); // 셔터 스피너 = "제작 중…"
     try {
       final file = await c.takePicture();
-      _openReveal(file.path);
-    } catch (_) {
-      // 필요 시 스낵바
+      final bytes = await file.readAsBytes();
+      final owned = await generateCardFromPhoto(bytes);
+      if (!mounted) return;
+      Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => CardRevealScreen(
+          card: _revealedFromOwned(owned),
+          generated: owned,
+        ),
+      ));
+    } catch (e) {
+      _showError('$e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _openReveal(String? imagePath) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            CardRevealScreen(card: mockRevealedCard, imagePath: imagePath),
-      ),
-    );
+  void _showError(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('생성 실패: $msg')));
   }
+
+  RevealedCard _revealedFromOwned(OwnedCard o) => RevealedCard(
+        name: o.name,
+        element: o.element,
+        rarity: o.rarity,
+        effectName: o.effectName,
+        effectDesc: o.effectDesc,
+        attack: o.attack,
+        health: o.health,
+        speed: o.speed,
+        special: o.special,
+      );
 
   @override
   Widget build(BuildContext context) {
