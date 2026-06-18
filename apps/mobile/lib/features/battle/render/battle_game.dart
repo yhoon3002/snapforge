@@ -23,6 +23,7 @@ class BattleGame extends FlameGame {
   final Map<int, _Ghost> _ghosts = {}; // 사망 fade 고스트(id별)
   final List<_Projectile> _projectiles = []; // 구조물 발사 투사체
   final List<_Spark> _sparks = []; // 임팩트 스파크
+  final Map<int, _Strike> _strikes = {}; // 근접 잽 모션(id별)
 
   @override
   void update(double dt) {
@@ -52,11 +53,19 @@ class BattleGame extends FlameGame {
     final prevSnap = {for (final e in controller.prevState.entities) e.id: e};
     for (final ev in controller.attacksThisStep()) {
       final atk = snap[ev.attackerId] ?? prevSnap[ev.attackerId];
-      if (atk == null || !atk.isStructure) continue;
+      if (atk == null) continue;
       final tgt = snap[ev.targetId] ?? prevSnap[ev.targetId];
-      if (tgt == null) continue;
-      _projectiles.add(_Projectile(atk.pos.x, atk.pos.y, tgt.pos.x, tgt.pos.y,
-          colorForElement(atk.element)));
+      if (atk.isStructure) {
+        if (tgt != null) {
+          _projectiles.add(_Projectile(atk.pos.x, atk.pos.y, tgt.pos.x,
+              tgt.pos.y, colorForElement(atk.element)));
+        }
+      } else {
+        _strikes[ev.attackerId] = _Strike(); // 근접 잽 트리거
+        if (tgt != null) {
+          _sparks.add(_Spark(tgt.pos.x, tgt.pos.y, Colors.white)); // 근접 즉시 임팩트
+        }
+      }
     }
     // 투사체 에이징 + 도착 시 임팩트 스파크
     for (final p in _projectiles) {
@@ -68,6 +77,10 @@ class BattleGame extends FlameGame {
       s.age += dt;
     }
     _sparks.removeWhere((s) => s.age >= _Spark.duration);
+    _strikes.removeWhere((_, st) {
+      st.age += dt;
+      return st.age >= _Strike.duration;
+    });
   }
 
   @override
@@ -143,9 +156,12 @@ class BattleGame extends FlameGame {
       final p = positions[e.id]!;
       // 공격 lunge: attacking이면 facing 방향으로 약간 돌출
       var lx = p.x, ly = p.y;
-      if (e.state == 'attacking') {
-        lx += e.facing.x * 4;
-        ly += e.facing.y * 4;
+      // 근접 잽: 실제 발사 시 트리거된 strike만(쿨다운 사이 idle엔 정지). 약한 상시 lunge 폐기.
+      final strike = _strikes[e.id];
+      if (strike != null) {
+        final off = _strikeCurve(strike.age / _Strike.duration);
+        lx += e.facing.x * off * 9; // 잽 크기(px, 논리)
+        ly += e.facing.y * off * 9;
       }
       final ground = vp.logicalToScreen(Vec2(lx, ly));
       final sc = vp.scaleAt(ly);
@@ -278,6 +294,13 @@ class BattleGame extends FlameGame {
     )..layout();
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
   }
+
+  /// windup(살짝 뒤로)→strike(앞 잽 +1.0)→recoil(복귀). t∈[0,1].
+  double _strikeCurve(double t) {
+    if (t < 0.25) return -0.3 * (t / 0.25); // 앤티시페이션
+    if (t < 0.5) return -0.3 + 1.3 * ((t - 0.25) / 0.25); // 전진 잽 → +1.0
+    return 1.0 * (1 - (t - 0.5) / 0.5); // 복귀
+  }
 }
 
 /// 사망 fade 고스트 상태(렌더 전용). 사망 시점의 위치·외형을 캡처해 페이드.
@@ -312,4 +335,10 @@ class _Spark {
   final Color color;
   double age = 0;
   _Spark(this.x, this.y, this.color);
+}
+
+/// 렌더 전용 근접 잽 모션(windup→strike→recoil), 발사 시 트리거.
+class _Strike {
+  static const double duration = 0.26;
+  double age = 0;
 }
