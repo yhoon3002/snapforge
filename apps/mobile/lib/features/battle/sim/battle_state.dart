@@ -29,6 +29,8 @@ class EntitySnapshot {
   final bool isStructure;
   final bool isKing;
   final Vec2 facing;
+  final int? targetId; // VFX: 현재 타깃(읽기전용, sim이 이미 계산)
+  final int attackCooldownTicks; // VFX: 발사 검출(쿨다운 점프=발사)
   const EntitySnapshot({
     required this.id,
     required this.cardId,
@@ -41,6 +43,8 @@ class EntitySnapshot {
     required this.isStructure,
     required this.isKing,
     required this.facing,
+    this.targetId,
+    this.attackCooldownTicks = 0,
   });
 }
 

@@ -38,6 +38,56 @@ List<RenderSnapshotStub> interpolateEntities({
   ];
 }
 
+/// 렌더 VFX: 한 발사 이벤트(공격자→타깃).
+class AttackEvent {
+  final int attackerId;
+  final int targetId;
+  const AttackEvent(this.attackerId, this.targetId);
+
+  @override
+  bool operator ==(Object other) =>
+      other is AttackEvent &&
+      other.attackerId == attackerId &&
+      other.targetId == targetId;
+  @override
+  int get hashCode => Object.hash(attackerId, targetId);
+  @override
+  String toString() => 'AttackEvent($attackerId→$targetId)';
+}
+
+/// 순수: 이번 스텝 **실제 발사**(쿨다운이 리셋되어 점프 up)한 공격자→타깃 짝.
+/// 쿨다운은 sim에서 발사 시에만 증가(=interval 리셋)하므로 current>prev = 발사.
+/// prev에 없는(스폰) 엔티티·타깃 없음은 제외 → 포커스파이어 과발사 없음.
+List<AttackEvent> attacksBetween({
+  required List<EntitySnapshot> prev,
+  required List<EntitySnapshot> current,
+}) {
+  final prevCd = {for (final e in prev) e.id: e.attackCooldownTicks};
+  final out = <AttackEvent>[];
+  for (final e in current) {
+    final pc = prevCd[e.id];
+    if (pc == null) continue;
+    if (e.attackCooldownTicks > pc && e.targetId != null) {
+      out.add(AttackEvent(e.id, e.targetId!));
+    }
+  }
+  return out;
+}
+
+/// 순수: 이번 스텝 hp 하락분({victimId: delta}). HP바 동기 데미지 숫자용.
+Map<int, double> damageAmountsBetween({
+  required List<EntitySnapshot> prev,
+  required List<EntitySnapshot> current,
+}) {
+  final prevHp = {for (final e in prev) e.id: e.hp};
+  final out = <int, double>{};
+  for (final e in current) {
+    final ph = prevHp[e.id];
+    if (ph != null && ph > e.hp) out[e.id] = ph - e.hp;
+  }
+  return out;
+}
+
 /// 고정 timestep 드라이버 + 보간 + 입력 라우팅.
 class BattleController extends ChangeNotifier {
   static const double _tickDuration = 1 / 30;
@@ -93,6 +143,14 @@ class BattleController extends ChangeNotifier {
         if (!curIds.contains(e.id)) e.id
     };
   }
+
+  /// 이번 스텝 실제 발사한 (공격자→타깃) — 렌더 투사체/strike용(sim 무변경).
+  List<AttackEvent> attacksThisStep() =>
+      attacksBetween(prev: _prev.entities, current: _current.entities);
+
+  /// 이번 스텝 피해량({victimId: delta}) — 렌더 데미지 숫자용.
+  Map<int, double> damageAmountsThisStep() =>
+      damageAmountsBetween(prev: _prev.entities, current: _current.entities);
 
   void enqueueDeploy(String cardId, Vec2 pos) =>
       human.enqueueDeploy(cardId, pos);

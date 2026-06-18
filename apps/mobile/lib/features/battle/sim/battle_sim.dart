@@ -221,6 +221,8 @@ class BattleSim {
               isStructure: e.isStructure,
               isKing: e.isKing,
               facing: e.facing,
+              targetId: e.targetId,
+              attackCooldownTicks: e.attackCooldownTicks,
             )
         ],
         meEnergy: _meEnergy,
