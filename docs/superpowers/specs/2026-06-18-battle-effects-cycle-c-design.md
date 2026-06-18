@@ -13,9 +13,9 @@ ability **시스템 + 대표 효과 3개**(20개 X). 효과는 **순수 결정�
 
 | 효과 | 트리거 | 동작 | 세기(특수 스탯 스케일) | 대상 |
 |---|---|---|---|---|
-| **explode** | on-death | 사망 시 `explodeRadius` 내 적에 AoE 데미지. **단일 패스(연쇄 없음).** | `special × explodeDamageK` | 적 유닛+구조물(구조물 파괴 시 크라운↑, combat 일관) |
-| **healAura** | periodic | 매 틱 `auraRadius` 내 아군 hp 회복(maxHp clamp). 소스 생존 시. | `special × healPerSecK / tickRate`/틱 | 아군(자신 포함) |
-| **shield** | on-deploy | 배치 시 `shieldRadius` 내 대상에 흡수 실드 부여. **stack(가산)**, 재생 없음. | `special × shieldK` | 자신+아군 |
+| **explode** | on-death | 사망 시 `explodeRadius` 내 **적 진영만** AoE(friendly fire 없음). **typed**(elementMultiplier, 공격 일관). **단일 패스(연쇄 없음).** | `special × explodeDamageK × 상성배수` | 적 유닛+구조물(구조물 파괴 시 크라운↑) |
+| **healAura** | periodic | 매 틱 `auraRadius` 내 아군 hp 회복(maxHp clamp). 소스 생존 시. | `special × healPerSecK / tickRate`/틱 | 아군 **유닛**(자신 포함, **구조물 제외**) |
+| **shield** | on-deploy | 배치 시 `shieldRadius` 내 대상에 흡수 실드 부여. **stack(가산)**, 재생 없음. | `special × shieldK` | 자신+아군 **유닛**(**구조물 제외**) |
 
 - **특수 스탯 스케일 포함**: 세 효과 모두 `special`(0~100 예산 축)에 **선형** 비례 + config 상수. special↑ ⇒ 공/체/속↓(트레이드오프). 상수(`explodeRadius`·`explodeDamageK`·`auraRadius`·`healPerSecK`·`shieldRadius`·`shieldK`)는 **`battle_config`**(사용자 핫리로드 튜닝). 시작값 예: explodeRadius=45·explodeDamageK=1.2, auraRadius=60·healPerSecK=0.6, shieldRadius=55·shieldK=2.0.
 
@@ -70,10 +70,10 @@ on-deploy(shield)는 `_deployFor`에서 엔티티 추가 직후 `applyDeployEffe
 ## 9. 테스트 (TDD)
 
 - **effects(순수, `effects_test.dart`):**
-  - shield: `applyDeployEffect`가 자신+반경 내 아군에 `shieldHp` 부여(적·반경 밖 제외), **stack(2회 부여=합)**.
+  - shield: `applyDeployEffect`가 자신+반경 내 아군 **유닛**에 `shieldHp` 부여(적·반경 밖·**구조물** 제외), **stack(2회 부여=합)**.
   - `applyDamage`: 실드 우선 흡수(부분 흡수·overkill·실드 0).
-  - heal: `applyPeriodicEffects`가 반경 내 아군(자신 포함) hp 회복·maxHp clamp(적 제외), **교환법칙**(2소스 순서 무관 동일).
-  - **explode 연쇄 없음(핵심)**: 폭발 A가 전투사망 → A의 AoE가 폭발 B를 죽임. **B의 반경 안·A의 반경 밖**에 둔 C가 **무손상**(B가 안 터짐) 단언. + 구조물 파괴 시 크라운 델타.
+  - heal: `applyPeriodicEffects`가 반경 내 아군 **유닛**(자신 포함) hp 회복·maxHp clamp(적·**구조물** 제외), **교환법칙**(2소스 순서 무관 동일).
+  - **explode 연쇄 없음(핵심)**: 폭발 A가 전투사망 → A의 AoE가 폭발 B를 죽임. **B의 반경 안·A의 반경 밖**에 둔 C가 **무손상**(B가 안 터짐) 단언. + 구조물 파괴 시 크라운 델타. + **typed**(elementMultiplier 적용) 단언.
 - **컨트롤러:** `healAmountsBetween`(hp 증가분, F damageAmountsBetween 동형).
 - **스냅샷:** `shieldHp`·`effect` 노출 채워짐(실드 배치/폭탄 유닛).
 - **결정성 가드:** 골든·리플레이·**순수성(`sim/`·`effects.dart` no flutter import)** 전부 통과.

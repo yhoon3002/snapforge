@@ -91,14 +91,17 @@ import 'package:snapforge/data/models/card_element.dart';
 import 'package:snapforge/data/models/effect_id.dart';
 
 Entity _unit(int id, Owner owner, Vec2 pos,
-        {EffectId effect = EffectId.none, int special = 20, int health = 100}) =>
+        {EffectId effect = EffectId.none,
+        int special = 20,
+        int health = 100,
+        CardElement element = CardElement.metal}) =>
     Entity.unit(
       id: id,
       owner: owner,
       pos: pos,
       spec: UnitSpec(
         cardId: 'u$id',
-        element: CardElement.metal,
+        element: element,
         attack: 10,
         health: health,
         speed: 20,
@@ -296,6 +299,15 @@ git commit -m "feat(battle): 효과 plumbing — EffectId 이동·Entity special
     expect(a.shieldHp, closeTo(40 * BattleConfig.shieldK, 1e-9));
     expect(b.shieldHp, closeTo(40 * BattleConfig.shieldK, 1e-9));
   });
+
+  test('shield: 아군 구조물 제외(유닛만)', () {
+    final tower = Entity.structure(id: 9, spec: BattleField.towersFor(Owner.me).first);
+    final deployed = _unit(1, Owner.me, Vec2(tower.pos.x, tower.pos.y),
+        effect: EffectId.shield, special: 20);
+    applyDeployEffect(deployed, [deployed, tower]);
+    expect(deployed.shieldHp, closeTo(20 * BattleConfig.shieldK, 1e-9)); // 자신(유닛) O
+    expect(tower.shieldHp, 0); // 구조물 X
+  });
 ```
 
 - [ ] **Step 2: 실패 확인**
@@ -312,7 +324,8 @@ void applyDeployEffect(Entity deployed, List<Entity> entities) {
     case EffectId.shield:
       final amount = deployed.special * BattleConfig.shieldK;
       for (final e in entities) {
-        if (e.owner != deployed.owner || !e.isAlive) continue;
+        // 아군 유닛만(구조물 제외 — 타워 버프로 수비 과강화 방지)
+        if (e.owner != deployed.owner || !e.isAlive || e.isStructure) continue;
         if (e.pos.distanceTo(deployed.pos) > BattleConfig.shieldRadius) continue;
         e.shieldHp += amount; // stack(가산, 순서 무관)
       }
@@ -369,6 +382,18 @@ git commit -m "feat(battle): shield 효과 — on-deploy 자신+아군 흡수 �
     applyPeriodicEffects([s1, s2, t]);
     expect(t.hp, 100); // 99 + 2*heal > maxHp → clamp
   });
+
+  test('healAura: 아군 구조물 제외(유닛만)', () {
+    final tower = Entity.structure(id: 9, spec: BattleField.towersFor(Owner.me).first)
+      ..hp = 100;
+    final src = _unit(1, Owner.me, Vec2(tower.pos.x, tower.pos.y),
+        effect: EffectId.healAura, special: 30, health: 100)
+      ..hp = 50;
+    applyPeriodicEffects([src, tower]);
+    final heal = 30 * BattleConfig.healPerSecK / BattleConfig.tickRate;
+    expect(src.hp, closeTo(50 + heal, 1e-9)); // 자신(유닛) O
+    expect(tower.hp, 100); // 구조물 X
+  });
 ```
 
 - [ ] **Step 2: 실패 확인** — `cd apps/mobile && flutter test test/battle/effects_test.dart` → FAIL.
@@ -383,7 +408,8 @@ void applyPeriodicEffects(List<Entity> ordered) {
     final heal = src.special * BattleConfig.healPerSecK / BattleConfig.tickRate;
     if (heal <= 0) continue;
     for (final e in ordered) {
-      if (e.owner != src.owner || !e.isAlive) continue;
+      // 아군 유닛만(구조물 제외)
+      if (e.owner != src.owner || !e.isAlive || e.isStructure) continue;
       if (e.pos.distanceTo(src.pos) > BattleConfig.auraRadius) continue;
       e.hp = (e.hp + heal).clamp(0.0, e.maxHp); // 가산+clamp(교환법칙)
     }
@@ -439,13 +465,25 @@ git commit -m "feat(battle): healAura 효과 — periodic 아군 회복(maxHp cl
     expect(tower.hp, lessThanOrEqualTo(0)); // 파괴
     expect(crowns.me, 1); // me 폭발이 ai 구조물 파괴
   });
+
+  test('explode AoE에 elementMultiplier 적용(typed, 공격과 일관)', () {
+    // metal 폭발 vs organic 적 → 1.3배
+    final a = _unit(1, Owner.me, const Vec2(100, 100),
+        effect: EffectId.explode, special: 50, element: CardElement.metal)
+      ..hp = 0;
+    final org = _unit(2, Owner.ai, const Vec2(120, 100),
+        health: 1000, element: CardElement.organic);
+    resolveDeaths([a, org]);
+    final expected = 50 * BattleConfig.explodeDamageK * 1.3;
+    expect(1000 - org.hp, closeTo(expected, 1e-6));
+  });
 ```
 
 - [ ] **Step 2: 실패 확인** — `cd apps/mobile && flutter test test/battle/effects_test.dart` → FAIL.
 
-- [ ] **Step 3: 구현 (§3 동결)**
+- [ ] **Step 3: 구현 (§3 동결, typed)**
 
-`effects.dart`의 `resolveDeaths` 교체:
+`effects.dart` 상단 import에 `import '../../../data/models/card_element.dart';` 추가(elementMultiplier용). `resolveDeaths` 교체:
 ```dart
 CrownDelta resolveDeaths(List<Entity> entities) {
   // §3: 이번 컷의 폭발 사망자만 **먼저 동결**(AoE로 죽는 유닛은 미포함 = 연쇄 없음).
@@ -455,12 +493,13 @@ CrownDelta resolveDeaths(List<Entity> entities) {
   ]..sort((a, b) => a.id.compareTo(b.id));
   var me = 0, ai = 0;
   for (final v in victims) {
-    final dmg = v.special * BattleConfig.explodeDamageK;
-    if (dmg <= 0) continue;
+    final base = v.special * BattleConfig.explodeDamageK;
+    if (base <= 0) continue;
     for (final e in entities) {
-      if (e.owner == v.owner || !e.isAlive) continue; // 적·생존만
+      if (e.owner == v.owner || !e.isAlive) continue; // 적·생존만(friendly fire 없음)
       if (e.pos.distanceTo(v.pos) > BattleConfig.explodeRadius) continue;
-      final died = applyDamage(e, dmg);
+      // typed: 공격과 일관되게 elementMultiplier 적용
+      final died = applyDamage(e, base * elementMultiplier(v.element, e.element));
       if (died && e.isStructure) {
         if (v.owner == Owner.me) {
           me++;
