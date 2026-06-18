@@ -32,6 +32,8 @@ class Entity {
   int? targetId;
   int attackCooldownTicks;
   Vec2 facing;
+  final int special; // 효과 세기 스케일 입력(0~100 예산 축)
+  double shieldHp = 0; // 흡수 실드(shield 효과)
 
   Entity._({
     required this.id,
@@ -50,6 +52,7 @@ class Entity {
     required this.hp,
     required this.state,
     required this.facing,
+    required this.special,
   })  : targetId = null,
         attackCooldownTicks = 0;
 
@@ -84,6 +87,7 @@ class Entity {
       hp: spec.health.toDouble(),
       state: EntityState.moving,
       facing: owner == Owner.me ? const Vec2(0, -1) : const Vec2(0, 1),
+      special: spec.special,
     );
   }
 
@@ -105,6 +109,7 @@ class Entity {
       hp: spec.hp,
       state: EntityState.attacking,
       facing: const Vec2(0, 0),
+      special: 0,
     );
   }
 

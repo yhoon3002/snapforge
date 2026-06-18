@@ -3,6 +3,7 @@ import 'battle_field.dart';
 import 'battle_state.dart';
 import 'collision.dart';
 import 'combat.dart';
+import 'effects.dart';
 import 'entity.dart';
 import 'input.dart';
 import 'targeting.dart';
@@ -105,8 +106,9 @@ class BattleSim {
     final pos = Vec2(d.pos.x.clamp(0.0, BattleConfig.fieldW),
         d.pos.y.clamp(0.0, BattleConfig.fieldH)); // 필드 범위로 클램프(x·y 대칭)
     if (!BattleField.inDeployZone(owner, pos)) return; // 배치구역 밖(소유자 절반)
-    _entities.add(
-        Entity.unit(id: _nextId++, owner: owner, spec: spec, pos: pos));
+    final unit = Entity.unit(id: _nextId++, owner: owner, spec: spec, pos: pos);
+    _entities.add(unit);
+    applyDeployEffect(unit, _entities); // on-deploy 효과(shield)
     setEnergy(getEnergy() - spec.cost);
     queue.removeAt(handIndex);
     queue.add(d.cardId);
@@ -134,7 +136,10 @@ class BattleSim {
     // 1.5) 분리(겹침 방지) — 이동 후, 교전 전
     separateEntities(_entities);
 
-    // 2) 교전(id 오름차순). cooldown>0이면 감소만, 0이면 공격 후 interval로 리셋.
+    // 2) periodic 효과(aura) — 전투 전 top-up
+    applyPeriodicEffects(ordered);
+
+    // 3) 교전(id 오름차순). cooldown>0이면 감소만, 0이면 공격 후 interval로 리셋.
     for (final e in ordered) {
       if (!e.isAlive || e.targetId == null) continue;
       Entity? target;
@@ -162,7 +167,12 @@ class BattleSim {
       }
     }
 
-    // 3) 사망 제거
+    // 4) death-trigger(explode) — §3 동결·단일패스, 구조물 파괴 크라운
+    final crowns = resolveDeaths(_entities);
+    _meCrowns += crowns.me;
+    _aiCrowns += crowns.ai;
+
+    // 5) 사망 제거
     _entities.removeWhere((e) => !e.isAlive);
   }
 
@@ -223,6 +233,8 @@ class BattleSim {
               facing: e.facing,
               targetId: e.targetId,
               attackCooldownTicks: e.attackCooldownTicks,
+              shieldHp: e.shieldHp,
+              effect: e.effect,
             )
         ],
         meEnergy: _meEnergy,

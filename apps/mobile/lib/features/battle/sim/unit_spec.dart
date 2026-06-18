@@ -1,7 +1,7 @@
 import '../../../data/models/card_element.dart';
+import '../../../data/models/effect_id.dart';
 
-/// 효과 식별자. 사이클 A는 none만 사용(효과 ability는 사이클 C).
-enum EffectId { none }
+export '../../../data/models/effect_id.dart' show EffectId;
 
 /// 시뮬 입력 계약(순수). OwnedCard→UnitSpec 어댑터는 사이클 B.
 class UnitSpec {

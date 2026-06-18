@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'card_element.dart';
 export 'card_element.dart';
+export 'effect_id.dart';
 
 /// 전투 덱은 8장 고정. 백엔드 MAX_DECK_SIZE=8 미러.
 const int kMaxDeckSize = 8;

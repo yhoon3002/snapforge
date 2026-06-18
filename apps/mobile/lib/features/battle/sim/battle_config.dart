@@ -45,4 +45,12 @@ class BattleConfig {
   static const double unitCollisionRadius = 10;
   static const double towerObstacleRadius = 24;
   static const int separationIterations = 2;
+
+  // 효과(사이클 C). 시작값(핫리로드 튜닝). special(0~100)에 선형 스케일.
+  static const double explodeRadius = 45;
+  static const double explodeDamageK = 1.2; // AoE = special × K × 상성배수
+  static const double auraRadius = 60;
+  static const double healPerSecK = 0.6; // healPerTick = special × K / tickRate
+  static const double shieldRadius = 55;
+  static const double shieldK = 2.0; // shield = special × K
 }
