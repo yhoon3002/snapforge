@@ -24,7 +24,8 @@ class BattleGame extends FlameGame {
   final List<_Projectile> _projectiles = []; // 구조물 발사 투사체
   final List<_Spark> _sparks = []; // 임팩트 스파크
   final Map<int, _Strike> _strikes = {}; // 근접 잽 모션(id별)
-  final List<_DamageNumber> _damageNumbers = []; // 떠오르는 -X
+  final List<_DamageNumber> _damageNumbers = []; // 떠오르는 -X/+X
+  final List<_Burst> _bursts = []; // explode 폭발 버스트
   int _lastVfxTick = -1; // VFX 스폰을 sim 틱당 1회로 게이트(렌더 프레임 중복 방지)
 
   @override
@@ -81,6 +82,21 @@ class BattleGame extends FlameGame {
           _damageNumbers.add(_DamageNumber(e.pos.x, e.pos.y, amt.round()));
         }
       });
+      // explode 사망 → 폭발 버스트(removedThisStep ∩ effect==explode, 직전 pos).
+      for (final id in controller.removedThisStep()) {
+        final e = prevSnap[id];
+        if (e != null && e.effect == EffectId.explode) {
+          _bursts.add(_Burst(e.pos.x, e.pos.y));
+        }
+      }
+      // 회복 → 초록 +X.
+      controller.healAmountsThisStep().forEach((id, amt) {
+        final e = snap[id] ?? prevSnap[id];
+        if (e != null && amt >= 1) {
+          _damageNumbers
+              .add(_DamageNumber(e.pos.x, e.pos.y, amt.round(), heal: true));
+        }
+      });
     }
     // 에이징·만료(매 프레임, 렌더 타이머).
     for (final p in _projectiles) {
@@ -100,6 +116,10 @@ class BattleGame extends FlameGame {
       n.age += dt;
     }
     _damageNumbers.removeWhere((n) => n.age >= _DamageNumber.duration);
+    for (final b in _bursts) {
+      b.age += dt;
+    }
+    _bursts.removeWhere((b) => b.age >= _Burst.duration);
   }
 
   @override
@@ -115,6 +135,8 @@ class BattleGame extends FlameGame {
     _drawGhosts(canvas, vp);
     _drawProjectiles(canvas, vp);
     _drawSparks(canvas, vp);
+    _drawBursts(canvas, vp);
+    _drawShields(canvas, vp);
     _drawDamageNumbers(canvas, vp);
   }
 
@@ -274,17 +296,55 @@ class BattleGame extends FlameGame {
       final c = Offset(ground.dx, ground.dy - 22 * sc - 26 * prog * sc); // 상승
       final tp = TextPainter(
         text: TextSpan(
-          text: '-${n.amount}',
+          text: '${n.heal ? '+' : '-'}${n.amount}',
           style: TextStyle(
             fontSize: 13 * sc,
             fontWeight: FontWeight.bold,
-            color: Colors.white.withValues(alpha: a),
+            color: (n.heal ? const Color(0xFF49D17A) : Colors.white)
+                .withValues(alpha: a),
             shadows: const [Shadow(color: Colors.black, blurRadius: 2)],
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
+  void _drawBursts(Canvas canvas, BattleViewport vp) {
+    for (final b in _bursts) {
+      final prog = b.age / _Burst.duration;
+      final a = (1 - prog).clamp(0.0, 1.0);
+      final sc = vp.scaleAt(b.y);
+      final ground = vp.logicalToScreen(Vec2(b.x, b.y));
+      final c = Offset(ground.dx, ground.dy - 14 * sc);
+      final rad = (8 + 38 * prog) * sc;
+      canvas.drawCircle(
+          c,
+          rad,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3.0 * sc
+            ..color = const Color(0xFFFF8A3D).withValues(alpha: a));
+      canvas.drawCircle(c, rad * 0.5,
+          Paint()..color = const Color(0xFFFFC857).withValues(alpha: a * 0.5));
+    }
+  }
+
+  void _drawShields(Canvas canvas, BattleViewport vp) {
+    for (final e in controller.state.entities) {
+      if (e.shieldHp <= 0) continue;
+      final sc = vp.scaleAt(e.pos.y);
+      final ground = vp.logicalToScreen(Vec2(e.pos.x, e.pos.y));
+      final r = (e.isStructure ? 26.0 : 14.0) * sc;
+      final c = Offset(ground.dx, ground.dy - r * 1.6);
+      canvas.drawCircle(
+          c,
+          r * 1.35,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0 * sc
+            ..color = const Color(0xFF6FE9FF).withValues(alpha: 0.7));
     }
   }
 
@@ -385,11 +445,20 @@ class _Strike {
   double age = 0;
 }
 
-/// 렌더 전용 떠오르는 데미지 숫자.
+/// 렌더 전용 떠오르는 데미지/회복 숫자.
 class _DamageNumber {
   static const double duration = 0.8;
   final double x, y;
   final int amount;
+  final bool heal; // true=초록 +X(회복), false=흰 -X(피해)
   double age = 0;
-  _DamageNumber(this.x, this.y, this.amount);
+  _DamageNumber(this.x, this.y, this.amount, {this.heal = false});
+}
+
+/// 렌더 전용 explode 폭발 버스트(확장 링).
+class _Burst {
+  static const double duration = 0.4;
+  final double x, y;
+  double age = 0;
+  _Burst(this.x, this.y);
 }
