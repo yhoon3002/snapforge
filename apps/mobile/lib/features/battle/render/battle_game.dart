@@ -109,7 +109,11 @@ class BattleGame extends FlameGame {
     final drawn = controller.state.entities
         .where((e) => positions[e.id] != null)
         .toList()
-      ..sort((a, b) => positions[a.id]!.y.compareTo(positions[b.id]!.y));
+      // y 동률 시 id로 결정적 tiebreak — z순서 프레임간 흔들림(깜빡임) 방지.
+      ..sort((a, b) {
+        final dy = positions[a.id]!.y.compareTo(positions[b.id]!.y);
+        return dy != 0 ? dy : a.id.compareTo(b.id);
+      });
     for (final e in drawn) {
       final p = positions[e.id]!;
       // 공격 lunge: attacking이면 facing 방향으로 약간 돌출
@@ -155,8 +159,17 @@ class BattleGame extends FlameGame {
       final a = (1 - g.age / _Ghost.fadeDuration).clamp(0.0, 1.0);
       _drawShadow(canvas, ground, r, alpha: 0.3 * a);
       final c = Offset(ground.dx, ground.dy - r * 1.6);
-      canvas.drawCircle(
-          c, r, Paint()..color = g.color.withValues(alpha: 0.6 * a));
+      final paint = Paint()..color = g.color.withValues(alpha: 0.6 * a);
+      // 살아있는 빌보드와 같은 모양으로 페이드(구조물=RRect, 유닛=원) — 모양 튐 방지.
+      if (g.isStructure) {
+        canvas.drawRRect(
+            RRect.fromRectAndRadius(
+                Rect.fromCenter(center: c, width: r * 2, height: r * 2.4),
+                Radius.circular(r * 0.3)),
+            paint);
+      } else {
+        canvas.drawCircle(c, r, paint);
+      }
       _drawIcon(canvas, g.icon, c, r, Colors.white.withValues(alpha: a));
     }
   }
