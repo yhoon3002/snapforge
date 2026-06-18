@@ -2,7 +2,7 @@ import '../../data/models/game_models.dart';
 import 'sim/unit_spec.dart';
 
 /// OwnedCard → 순수 시뮬 UnitSpec. 사이클 B의 핵심 seam.
-/// cost=레어도 파생 deckCost, effect는 사이클 C까지 none.
+/// cost=레어도 파생 deckCost, effect=카드 효과(사이클 C).
 UnitSpec toUnitSpec(OwnedCard c) => UnitSpec(
       cardId: c.id,
       element: c.element,
@@ -11,6 +11,7 @@ UnitSpec toUnitSpec(OwnedCard c) => UnitSpec(
       speed: c.speed,
       special: c.special,
       cost: c.deckCost,
+      effect: c.effect,
     );
 
 DeckSpec toDeckSpec(List<OwnedCard> cards) =>

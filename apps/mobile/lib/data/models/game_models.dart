@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'card_element.dart';
+import 'effect_id.dart';
 export 'card_element.dart';
+export 'effect_id.dart';
 
 /// 전투 덱은 8장 고정. 백엔드 MAX_DECK_SIZE=8 미러.
 const int kMaxDeckSize = 8;
@@ -150,6 +152,7 @@ class OwnedCard {
   final int special;
   final String effectName;
   final String effectDesc;
+  final EffectId effect; // 시뮬 효과 ability(사이클 C)
   const OwnedCard({
     required this.id,
     required this.name,
@@ -163,6 +166,7 @@ class OwnedCard {
     required this.special,
     required this.effectName,
     required this.effectDesc,
+    this.effect = EffectId.none,
   });
 
   /// 레어도에서 파생되는 덱 코스트.

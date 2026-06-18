@@ -1,4 +1,5 @@
 import '../../../data/models/card_element.dart';
+import '../../../data/models/effect_id.dart';
 import 'battle_config.dart';
 import 'battle_field.dart';
 import 'vec2.dart';
@@ -31,6 +32,8 @@ class EntitySnapshot {
   final Vec2 facing;
   final int? targetId; // VFX: 현재 타깃(읽기전용, sim이 이미 계산)
   final int attackCooldownTicks; // VFX: 발사 검출(쿨다운 점프=발사)
+  final double shieldHp; // 효과: 흡수 실드(렌더 버블)
+  final EffectId effect; // 효과: 종류(렌더 explode 버스트·aura 글로우)
   const EntitySnapshot({
     required this.id,
     required this.cardId,
@@ -45,6 +48,8 @@ class EntitySnapshot {
     required this.facing,
     this.targetId,
     this.attackCooldownTicks = 0,
+    this.shieldHp = 0,
+    this.effect = EffectId.none,
   });
 }
 
