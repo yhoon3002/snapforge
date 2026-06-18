@@ -2,8 +2,8 @@ import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../data/collection_store.dart';
 import '../../data/models/game_models.dart';
-import '../../data/mock/mock_data.dart';
 import 'ai_preset.dart';
 import 'battle_controller.dart';
 import 'render/battle_game.dart';
@@ -32,7 +32,7 @@ class _BattleScreenState extends State<BattleScreen> {
   @override
   void initState() {
     super.initState();
-    cardLookup = {for (final c in mockCollection) c.id: c};
+    cardLookup = {for (final c in collectionStore.cards) c.id: c};
     controller = BattleController(
       playerDeck: toDeckSpec(widget.playerDeck),
       aiDeck: aiPresetDeck(),

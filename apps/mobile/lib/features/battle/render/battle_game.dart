@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,19 @@ class BattleGame extends FlameGame {
   final List<_Burst> _bursts = []; // explode 폭발 버스트
   final Map<int, double> _healAccum = {}; // 회복 누적(틱당 <1이라 누적해 +X 1회 표시)
   int _lastVfxTick = -1; // VFX 스폰을 sim 틱당 1회로 게이트(렌더 프레임 중복 방지)
+  final Map<String, ui.Image> _artCache = {}; // cardId→스프라이트 1회 디코드(프레임당 디코드 금지)
+
+  /// 생성 스프라이트(artBytes)를 cardId당 1회 디코드해 캐시. draw는 read만.
+  @override
+  Future<void> onLoad() async {
+    for (final c in cardLookup.values) {
+      final bytes = c.artBytes;
+      if (bytes == null) continue;
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      _artCache[c.id] = frame.image;
+    }
+  }
 
   @override
   void update(double dt) {
@@ -230,8 +244,13 @@ class BattleGame extends FlameGame {
           damaged.contains(e.id) ? Colors.white : colorForElement(e.element);
       _drawBillboard(canvas, bill, r, color, e.isStructure, e.owner);
       final card = cardLookup[e.cardId];
-      final icon = card?.icon ?? (e.isKing ? Icons.castle : Icons.shield);
-      _drawIcon(canvas, icon, bill, r, Colors.white);
+      final art = card != null ? _artCache[card.id] : null;
+      if (art != null) {
+        _drawArtImage(canvas, art, bill, r); // 생성 스프라이트(위치·스케일은 동일)
+      } else {
+        final icon = card?.icon ?? (e.isKing ? Icons.castle : Icons.shield);
+        _drawIcon(canvas, icon, bill, r, Colors.white); // 폴백
+      }
       _drawHpBar(canvas, bill, r, e.hp, e.maxHp);
     }
   }
@@ -401,6 +420,14 @@ class BattleGame extends FlameGame {
         Paint()..color = Colors.black54);
     canvas.drawRect(Rect.fromLTWH(c.dx - r, top, r * 2 * hpFrac, 3),
         Paint()..color = const Color(0xFF1D9E75));
+  }
+
+  /// 생성 스프라이트를 빌보드 자리에(아이콘 대체). 위치·크기는 아이콘과 동일(2r 정사각).
+  void _drawArtImage(Canvas canvas, ui.Image img, Offset center, double r) {
+    final dst = Rect.fromCenter(center: center, width: r * 2, height: r * 2);
+    final src =
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
+    canvas.drawImageRect(img, src, dst, Paint());
   }
 
   void _drawIcon(Canvas canvas, IconData icon, Offset center, double size,
