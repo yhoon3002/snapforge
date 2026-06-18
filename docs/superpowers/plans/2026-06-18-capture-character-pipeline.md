@@ -101,6 +101,51 @@ def test_axis_clamped_10_to_70():
         assert 10 <= c[k] <= 70
     assert c["attack"] + c["health"] + c["speed"] + c["special"] == 100
 
+def test_two_axes_exceed_redistribute():
+    # [1000,1000,1,1] → 작은 둘 min(10)로, 큰 둘은 재분배로 내려 합 100·경계 유지
+    c = normalize_card({"name": "x", "element": "metal",
+                        "attack": 1000, "health": 1000, "speed": 1, "special": 1,
+                        "effect": "none"})
+    vals = [c["attack"], c["health"], c["speed"], c["special"]]
+    assert sum(vals) == 100
+    for v in vals:
+        assert 10 <= v <= 70
+    assert c["attack"] == c["health"]  # 대칭 입력 → 대칭 결과(결정적)
+
+def test_min_raised_redistribute():
+    # [1000,1000,1000,1] → 4번째 min(10)로 올리고 나머지서 차감, 합 100
+    c = normalize_card({"name": "x", "element": "metal",
+                        "attack": 1000, "health": 1000, "speed": 1000, "special": 1,
+                        "effect": "none"})
+    vals = [c["attack"], c["health"], c["speed"], c["special"]]
+    assert sum(vals) == 100
+    assert c["special"] == 10  # min으로 올라감
+    for v in vals:
+        assert 10 <= v <= 70
+
+def test_rounding_residual_exact_100():
+    # 소수부 발생 입력 → 정수 잔차 보정으로 합 정확히 100
+    c = normalize_card({"name": "x", "element": "metal",
+                        "attack": 7, "health": 11, "speed": 13, "special": 17,
+                        "effect": "none"})
+    vals = [c["attack"], c["health"], c["speed"], c["special"]]
+    assert sum(vals) == 100
+    for v in vals:
+        assert 10 <= v <= 70
+
+def test_converges_and_valid_for_skewed_inputs():
+    # 다양한 치우친 입력 → 항상 합 100·경계·무한루프 없음(수렴)
+    cases = [[100, 0, 0, 0], [1, 2, 3, 4], [50, 50, 50, 50],
+             [999, 999, 999, 999], [0, 0, 1, 99], [3, 3, 3, 91]]
+    for raw in cases:
+        c = normalize_card({"name": "x", "element": "metal", "effect": "none",
+                            "attack": raw[0], "health": raw[1],
+                            "speed": raw[2], "special": raw[3]})
+        vals = [c["attack"], c["health"], c["speed"], c["special"]]
+        assert sum(vals) == 100, raw
+        for v in vals:
+            assert 10 <= v <= 70, raw
+
 def test_all_zero_defaults_even():
     c = normalize_card({"name": "x", "element": "metal",
                         "attack": 0, "health": 0, "speed": 0, "special": 0,
@@ -143,40 +188,46 @@ _ELEMENTS = {"metal", "organic", "liquid", "electronic", "mineral"}
 _EFFECTS = {"explode", "healAura", "shield", "none"}
 _MIN_AXIS = 10
 _MAX_AXIS = 70
+_TOTAL = 100
 _EFFECT_RARITY = {"none": "common", "shield": "rare",
                   "healAura": "rare", "explode": "epic"}
 
 
 def _axes_to_100(raw: list[float]) -> list[int]:
+    """4축 → 합=_TOTAL·각 [_MIN_AXIS,_MAX_AXIS] 정수. 제약 반올림(재분배+잔차, 결정적, 수렴 보장).
+    feasible: _MIN_AXIS*4(40) <= _TOTAL(100) <= _MAX_AXIS*4(280) → 해 항상 존재."""
     vals = [max(0.0, float(v)) for v in raw]
     total = sum(vals)
     if total <= 0:
-        return [25, 25, 25, 25]
-    scaled = [v * 100.0 / total for v in vals]
-    ints = [int(round(v)) for v in scaled]
-    # 합 100 보정: 잔차를 최대축에
-    diff = 100 - sum(ints)
-    if diff != 0:
-        i = ints.index(max(ints))
-        ints[i] += diff
-    # 축 클램프(합 보존 이동): <min은 올리고 최대축 차감, >max는 내리고 최소축 가산
-    for _ in range(8):  # 수렴(4축이라 충분)
-        lo = next((i for i, v in enumerate(ints) if v < _MIN_AXIS), -1)
-        if lo >= 0:
-            need = _MIN_AXIS - ints[lo]
-            ints[lo] = _MIN_AXIS
-            j = ints.index(max(ints))
-            ints[j] -= need
-            continue
-        hi = next((i for i, v in enumerate(ints) if v > _MAX_AXIS), -1)
-        if hi >= 0:
-            extra = ints[hi] - _MAX_AXIS
-            ints[hi] = _MAX_AXIS
-            j = ints.index(min(ints))
-            ints[j] += extra
-            continue
-        break
-    return ints
+        return [_TOTAL // 4] * 4  # 전부 0 → 균등(25)
+    # 1) 합 _TOTAL 비례
+    f = [v * _TOTAL / total for v in vals]
+    # 2) [min,max] 클램프 후 남는/모자란 양을 *여유 있는 축*에 재분배(합 _TOTAL 유지, 반복 수렴)
+    f = [min(max(x, _MIN_AXIS), _MAX_AXIS) for x in f]
+    for _ in range(64):  # 4축이라 수 회 내 수렴; guard
+        resid = _TOTAL - sum(f)
+        if abs(resid) < 1e-9:
+            break
+        room = [i for i in range(4)
+                if (resid > 0 and f[i] < _MAX_AXIS)
+                or (resid < 0 and f[i] > _MIN_AXIS)]
+        if not room:
+            break
+        share = resid / len(room)
+        for i in room:
+            f[i] = min(max(f[i] + share, _MIN_AXIS), _MAX_AXIS)
+    # 3) 정수화: floor 후 ±1 잔차를 *소수부 큰 축*부터(경계 존중) 배분 → 합 정확히 _TOTAL
+    out = [min(max(int(x), _MIN_AXIS), _MAX_AXIS) for x in f]
+    order = sorted(range(4), key=lambda i: f[i] - int(f[i]), reverse=True)
+    k = 0
+    while sum(out) != _TOTAL and k < 1000:
+        i = order[k % 4]
+        if sum(out) < _TOTAL and out[i] < _MAX_AXIS:
+            out[i] += 1
+        elif sum(out) > _TOTAL and out[i] > _MIN_AXIS:
+            out[i] -= 1
+        k += 1
+    return out
 
 
 def normalize_card(draft: dict) -> dict:
@@ -201,7 +252,7 @@ def normalize_card(draft: dict) -> dict:
 - [ ] **Step 4: 통과**
 
 Run: `cd apps/backend && pytest tests/test_card_normalize.py -q`
-Expected: 6 passed.
+Expected: 10 passed.
 
 - [ ] **Step 5: 커밋**
 ```bash
@@ -216,7 +267,31 @@ git commit -m "feat(backend): 카드 정규화(예산 불변·합100·축클램�
 
 **Files:** Create `apps/backend/app/integrations/claude_card.py`, `apps/backend/app/services/card_pipeline.py`
 
-- [ ] **Step 1: Claude 멀티모달 통합**
+- [ ] **Step 1a: parse_draft 견고화(펜스 제거·실패 시 fallback) — 순수 TDD**
+
+Create `apps/backend/tests/test_parse_draft.py`:
+```python
+from app.integrations.claude_card import parse_draft, FALLBACK_DRAFT
+
+def test_plain_json():
+    d = parse_draft('{"name":"머그","element":"mineral","attack":40,'
+                    '"health":30,"speed":20,"special":10,"effect":"shield"}')
+    assert d["name"] == "머그" and d["effect"] == "shield"
+
+def test_code_fence_stripped():
+    d = parse_draft('```json\n{"name":"펜스","element":"metal","attack":25,'
+                    '"health":25,"speed":25,"special":25,"effect":"none"}\n```')
+    assert d["name"] == "펜스"
+
+def test_garbage_falls_back():
+    assert parse_draft("죄송하지만 JSON이 아닙니다") == FALLBACK_DRAFT
+
+def test_empty_falls_back():
+    assert parse_draft("") == FALLBACK_DRAFT
+```
+Run: `cd apps/backend && pytest tests/test_parse_draft.py -q` → FAIL(미정의).
+
+- [ ] **Step 1: Claude 멀티모달 통합 (parse_draft + fallback)**
 
 Create `apps/backend/app/integrations/claude_card.py`:
 ```python
@@ -255,11 +330,31 @@ async def draft_card_from_photo(photo_bytes: bytes, media_type: str = "image/jpe
             ],
         }],
     )
-    text = "".join(b.text for b in msg.content if b.type == "text").strip()
-    # 코드펜스 제거 방어
-    if text.startswith("```"):
-        text = text.strip("`").split("\n", 1)[-1]
-    return json.loads(text)
+    text = "".join(b.text for b in msg.content if b.type == "text")
+    return parse_draft(text)
+
+
+# 파싱 실패 시 안전 기본 카드(정규화가 유효 카드로 만듦).
+FALLBACK_DRAFT = {
+    "name": "수수께끼 물체", "element": "metal",
+    "attack": 25, "health": 25, "speed": 25, "special": 25, "effect": "none",
+}
+
+
+def parse_draft(text: str) -> dict:
+    """LLM 텍스트 → dict. ```json 펜스 제거, 실패 시 FALLBACK_DRAFT(딕 사본)."""
+    t = (text or "").strip()
+    if t.startswith("```"):
+        # ```json\n...\n``` → 가운데
+        t = t.strip("`")
+        if "\n" in t:
+            t = t.split("\n", 1)[1]
+        t = t.rsplit("```", 1)[0].strip()
+    try:
+        d = json.loads(t)
+        return d if isinstance(d, dict) else dict(FALLBACK_DRAFT)
+    except (json.JSONDecodeError, ValueError):
+        return dict(FALLBACK_DRAFT)
 ```
 
 - [ ] **Step 2: 파이프라인 + stub 스프라이트(① echo)**
