@@ -69,6 +69,24 @@ void main() {
     expect(lerped.single.y, closeTo(10, 1e-9));
   });
 
+  test('EntitySnapshot.targetId: 교전 시 공격자가 타깃 id 노출', () {
+    final c = _ctrl();
+    var sawTarget = false;
+    for (var i = 0; i < 2000 && !sawTarget; i++) {
+      if (i % 90 == 0 && c.state.meHand.isNotEmpty) {
+        c.enqueueDeploy(c.state.meHand.first, const Vec2(72, 340));
+      }
+      c.advance(1 / 30);
+      final ids = {for (final e in c.state.entities) e.id};
+      sawTarget = c.state.entities.any((e) =>
+          e.owner == Owner.me &&
+          !e.isStructure &&
+          e.targetId != null &&
+          ids.contains(e.targetId));
+    }
+    expect(sawTarget, isTrue);
+  });
+
   test('removedThisStep: 직전 틱 제거(사망)된 엔티티 id 검출', () {
     final c = _ctrl();
     var sawRemoved = false;
