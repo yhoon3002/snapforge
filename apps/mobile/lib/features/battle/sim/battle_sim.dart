@@ -1,6 +1,7 @@
 import 'battle_config.dart';
 import 'battle_field.dart';
 import 'battle_state.dart';
+import 'collision.dart';
 import 'combat.dart';
 import 'entity.dart';
 import 'input.dart';
@@ -128,6 +129,9 @@ class BattleSim {
         stepToward(e, target);
       }
     }
+
+    // 1.5) 분리(겹침 방지) — 이동 후, 교전 전
+    separateEntities(_entities);
 
     // 2) 교전(id 오름차순). cooldown>0이면 감소만, 0이면 공격 후 interval로 리셋.
     for (final e in ordered) {

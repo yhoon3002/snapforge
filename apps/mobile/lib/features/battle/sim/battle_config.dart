@@ -42,4 +42,9 @@ class BattleConfig {
 
   // 도달 판정 epsilon
   static const double reachEpsilon = 1.0;
+
+  // 충돌·분리 (사이클 D — 겹침 방지). 에너지/스탯 페이싱과 무관한 신규 튜닝값.
+  static const double unitCollisionRadius = 10;
+  static const double towerObstacleRadius = 24;
+  static const int separationIterations = 2;
 }
