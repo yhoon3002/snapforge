@@ -6,7 +6,8 @@ class BattleConfig {
 
   // 에너지
   static const double energyStart = 5.0;
-  static const double energyRegenPerTick = 1.0 / tickRate; // +1/s
+  static const double secondsPerEnergy = 2.7; // CR ≈ 2.8 (튜닝 대상)
+  static const double energyRegenPerTick = 1.0 / (secondsPerEnergy * tickRate);
   static const double energyMax = 10.0;
 
   // 핸드/덱
