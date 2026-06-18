@@ -24,6 +24,7 @@ class BattleGame extends FlameGame {
   final List<_Projectile> _projectiles = []; // 구조물 발사 투사체
   final List<_Spark> _sparks = []; // 임팩트 스파크
   final Map<int, _Strike> _strikes = {}; // 근접 잽 모션(id별)
+  final List<_DamageNumber> _damageNumbers = []; // 떠오르는 -X
 
   @override
   void update(double dt) {
@@ -81,6 +82,17 @@ class BattleGame extends FlameGame {
       st.age += dt;
       return st.age >= _Strike.duration;
     });
+    // 데미지 숫자: 피격 즉시(HP바 동기) victim 위치에.
+    controller.damageAmountsThisStep().forEach((id, amt) {
+      final e = snap[id] ?? prevSnap[id];
+      if (e != null && amt >= 1) {
+        _damageNumbers.add(_DamageNumber(e.pos.x, e.pos.y, amt.round()));
+      }
+    });
+    for (final n in _damageNumbers) {
+      n.age += dt;
+    }
+    _damageNumbers.removeWhere((n) => n.age >= _DamageNumber.duration);
   }
 
   @override
@@ -96,6 +108,7 @@ class BattleGame extends FlameGame {
     _drawGhosts(canvas, vp);
     _drawProjectiles(canvas, vp);
     _drawSparks(canvas, vp);
+    _drawDamageNumbers(canvas, vp);
   }
 
   void _drawField(Canvas canvas, BattleViewport vp, double w, double h) {
@@ -246,6 +259,29 @@ class BattleGame extends FlameGame {
     }
   }
 
+  void _drawDamageNumbers(Canvas canvas, BattleViewport vp) {
+    for (final n in _damageNumbers) {
+      final prog = n.age / _DamageNumber.duration;
+      final a = (1 - prog).clamp(0.0, 1.0);
+      final sc = vp.scaleAt(n.y);
+      final ground = vp.logicalToScreen(Vec2(n.x, n.y));
+      final c = Offset(ground.dx, ground.dy - 22 * sc - 26 * prog * sc); // 상승
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '-${n.amount}',
+          style: TextStyle(
+            fontSize: 13 * sc,
+            fontWeight: FontWeight.bold,
+            color: Colors.white.withValues(alpha: a),
+            shadows: const [Shadow(color: Colors.black, blurRadius: 2)],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
   void _drawBillboard(Canvas canvas, Offset c, double r, Color color,
       bool isStructure, Owner owner) {
     if (isStructure) {
@@ -341,4 +377,13 @@ class _Spark {
 class _Strike {
   static const double duration = 0.26;
   double age = 0;
+}
+
+/// 렌더 전용 떠오르는 데미지 숫자.
+class _DamageNumber {
+  static const double duration = 0.8;
+  final double x, y;
+  final int amount;
+  double age = 0;
+  _DamageNumber(this.x, this.y, this.amount);
 }
