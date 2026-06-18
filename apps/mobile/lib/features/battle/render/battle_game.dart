@@ -21,6 +21,8 @@ class BattleGame extends FlameGame {
   // 렌더 전용 상태(결정성/sim과 무관).
   double _elapsed = 0; // bob 위상용 누적 렌더 시간
   final Map<int, _Ghost> _ghosts = {}; // 사망 fade 고스트(id별)
+  final List<_Projectile> _projectiles = []; // 구조물 발사 투사체
+  final List<_Spark> _sparks = []; // 임팩트 스파크
 
   @override
   void update(double dt) {
@@ -45,6 +47,27 @@ class BattleGame extends FlameGame {
       g.age += dt;
       return g.age >= _Ghost.fadeDuration;
     });
+    // VFX: 실제 발사 이벤트 → 구조물 투사체(유닛 strike는 F3).
+    final snap = {for (final e in controller.state.entities) e.id: e};
+    final prevSnap = {for (final e in controller.prevState.entities) e.id: e};
+    for (final ev in controller.attacksThisStep()) {
+      final atk = snap[ev.attackerId] ?? prevSnap[ev.attackerId];
+      if (atk == null || !atk.isStructure) continue;
+      final tgt = snap[ev.targetId] ?? prevSnap[ev.targetId];
+      if (tgt == null) continue;
+      _projectiles.add(_Projectile(atk.pos.x, atk.pos.y, tgt.pos.x, tgt.pos.y,
+          colorForElement(atk.element)));
+    }
+    // 투사체 에이징 + 도착 시 임팩트 스파크
+    for (final p in _projectiles) {
+      p.age += dt;
+      if (p.done) _sparks.add(_Spark(p.tx, p.ty, p.color));
+    }
+    _projectiles.removeWhere((p) => p.done);
+    for (final s in _sparks) {
+      s.age += dt;
+    }
+    _sparks.removeWhere((s) => s.age >= _Spark.duration);
   }
 
   @override
@@ -58,6 +81,8 @@ class BattleGame extends FlameGame {
     _drawField(canvas, vp, cs.x, cs.y);
     _drawEntities(canvas, vp);
     _drawGhosts(canvas, vp);
+    _drawProjectiles(canvas, vp);
+    _drawSparks(canvas, vp);
   }
 
   void _drawField(Canvas canvas, BattleViewport vp, double w, double h) {
@@ -174,6 +199,37 @@ class BattleGame extends FlameGame {
     }
   }
 
+  void _drawProjectiles(Canvas canvas, BattleViewport vp) {
+    for (final p in _projectiles) {
+      final x = p.sx + (p.tx - p.sx) * p.t;
+      final y = p.sy + (p.ty - p.sy) * p.t;
+      final sc = vp.scaleAt(y);
+      final ground = vp.logicalToScreen(Vec2(x, y));
+      final c = Offset(ground.dx, ground.dy - 14 * sc); // 빌보드 높이 근사
+      canvas.drawCircle(
+          c, 5 * sc, Paint()..color = p.color.withValues(alpha: 0.35)); // 글로우
+      canvas.drawCircle(c, 2.6 * sc, Paint()..color = p.color);
+    }
+  }
+
+  void _drawSparks(Canvas canvas, BattleViewport vp) {
+    for (final s in _sparks) {
+      final prog = s.age / _Spark.duration;
+      final a = (1 - prog).clamp(0.0, 1.0);
+      final sc = vp.scaleAt(s.y);
+      final ground = vp.logicalToScreen(Vec2(s.x, s.y));
+      final c = Offset(ground.dx, ground.dy - 14 * sc);
+      final rad = (5 + 16 * prog) * sc; // 확장
+      canvas.drawCircle(
+          c,
+          rad,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0 * sc
+            ..color = s.color.withValues(alpha: a));
+    }
+  }
+
   void _drawBillboard(Canvas canvas, Offset c, double r, Color color,
       bool isStructure, Owner owner) {
     if (isStructure) {
@@ -236,4 +292,24 @@ class _Ghost {
   double age = 0;
 
   _Ghost(this.x, this.y, this.color, this.icon, this.isStructure);
+}
+
+/// 렌더 전용 투사체(구조물 발사). 머즐→타깃 비행 후 도착 스파크.
+class _Projectile {
+  static const double travel = 0.16; // 초
+  final double sx, sy, tx, ty;
+  final Color color;
+  double age = 0;
+  _Projectile(this.sx, this.sy, this.tx, this.ty, this.color);
+  double get t => (age / travel).clamp(0.0, 1.0);
+  bool get done => age >= travel;
+}
+
+/// 렌더 전용 임팩트 스파크(확장·페이드).
+class _Spark {
+  static const double duration = 0.22;
+  final double x, y;
+  final Color color;
+  double age = 0;
+  _Spark(this.x, this.y, this.color);
 }
