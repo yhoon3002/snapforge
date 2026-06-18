@@ -55,22 +55,8 @@ class _BattleScreenState extends State<BattleScreen> {
     final vp = BattleViewport(screenSize: size);
     final logical = vp.screenToLogical(d.localPosition);
     if (!BattleField.inDeployZone(Owner.me, logical)) return;
-    final lane = _laneForX(logical.x);
-    controller.enqueueDeploy(cardId, lane, logical.y);
+    controller.enqueueDeploy(cardId, logical);
     setState(() => _selectedCardId = null);
-  }
-
-  Lane _laneForX(double x) {
-    var best = Lane.left;
-    var bestD = double.infinity;
-    for (final lane in Lane.values) {
-      final dd = (BattleField.laneCenterX(lane) - x).abs();
-      if (dd < bestD) {
-        bestD = dd;
-        best = lane;
-      }
-    }
-    return best;
   }
 
   @override

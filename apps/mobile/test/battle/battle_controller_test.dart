@@ -3,6 +3,7 @@ import 'package:snapforge/features/battle/battle_controller.dart';
 import 'package:snapforge/features/battle/ai_preset.dart';
 import 'package:snapforge/features/battle/unit_adapter.dart';
 import 'package:snapforge/features/battle/sim/battle_field.dart';
+import 'package:snapforge/features/battle/sim/vec2.dart';
 import 'package:snapforge/data/mock/mock_data.dart';
 
 BattleController _ctrl() => BattleController(
@@ -28,7 +29,7 @@ void main() {
   test('enqueueDeploy → 다음 advance에서 유닛 스폰', () {
     final c = _ctrl();
     final cardId = c.state.meHand.first;
-    c.enqueueDeploy(cardId, Lane.center, null);
+    c.enqueueDeploy(cardId, const Vec2(180, 400));
     c.advance(1 / 30); // 1틱
     expect(
         c.state.entities.any((e) => !e.isStructure && e.owner == Owner.me),
@@ -37,7 +38,7 @@ void main() {
 
   test('renderEntities: 스폰된 유닛이 목록에 있음(드롭 아님)', () {
     final c = _ctrl();
-    c.enqueueDeploy(c.state.meHand.first, Lane.center, null);
+    c.enqueueDeploy(c.state.meHand.first, const Vec2(180, 400));
     c.advance(1 / 30);
     final r = c.renderEntities();
     expect(r.isNotEmpty, isTrue);
@@ -66,5 +67,18 @@ void main() {
     );
     expect(lerped.single.x, closeTo(5, 1e-9));
     expect(lerped.single.y, closeTo(10, 1e-9));
+  });
+
+  test('damagedThisStep: 직전 틱 hp 하락 엔티티 id 집합 + prevState 노출', () {
+    final c = _ctrl();
+    c.enqueueDeploy(c.state.meHand.first, const Vec2(180, 340));
+    c.advance(1 / 30);
+    expect(c.prevState, isNotNull);
+    var sawDamage = false;
+    for (var i = 0; i < 400; i++) {
+      c.advance(1 / 30);
+      if (c.damagedThisStep().isNotEmpty) sawDamage = true;
+    }
+    expect(sawDamage, isTrue);
   });
 }

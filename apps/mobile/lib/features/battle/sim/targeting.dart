@@ -1,46 +1,36 @@
 import 'battle_config.dart';
 import 'battle_field.dart';
 import 'entity.dart';
+import 'vec2.dart';
 
-/// 비구조 유닛의 타깃 획득(설계 §6).
-/// 1) 같은 레인 전방 적 유닛 중 aggro 내 최근접. 없으면
-/// 2) 자기 레인 적 구조물(레인타워 생존 시, 아니면 킹).
+/// 비구조 유닛 타깃: aggro 내 2D 최근접 적 유닛, 없으면 최근접 적 구조물. id 타이브레이크.
 Entity? acquireTarget(Entity unit, List<Entity> all) {
   if (unit.isStructure) return _structureTarget(unit, all);
-
   final enemy = BattleField.enemyOf(unit.owner);
-  final enemyKing = BattleField.kingPos(enemy);
-  final myGoalDist = unit.pos.distanceTo(enemyKing);
-
-  Entity? mob;
-  var best = double.infinity;
+  Entity? bestUnit;
+  var bu = double.infinity;
+  Entity? bestStruct;
+  var bs = double.infinity;
   for (final e in all) {
-    if (e.owner != enemy || !e.isAlive || e.isStructure) continue;
-    if (e.lane != unit.lane) continue; // 레인 스코프
-    if (e.pos.distanceTo(enemyKing) > myGoalDist) continue; // 전방만
+    if (e.owner != enemy || !e.isAlive) continue;
     final d = unit.pos.distanceTo(e.pos);
-    if (d <= BattleConfig.aggroRadius && d < best) {
-      best = d;
-      mob = e;
+    if (e.isStructure) {
+      if (d < bs || (d == bs && (bestStruct == null || e.id < bestStruct.id))) {
+        bs = d;
+        bestStruct = e;
+      }
+    } else {
+      if (d <= BattleConfig.aggroRadius &&
+          (d < bu || (d == bu && (bestUnit == null || e.id < bestUnit.id)))) {
+        bu = d;
+        bestUnit = e;
+      }
     }
   }
-  if (mob != null) return mob;
-
-  // 구조물 폴백: 같은 레인 적 레인타워 → 없으면 적 킹
-  Entity? laneTower;
-  Entity? king;
-  for (final e in all) {
-    if (e.owner != enemy || !e.isAlive || !e.isStructure) continue;
-    if (e.isKing) {
-      king = e;
-    } else if (e.lane == unit.lane) {
-      laneTower = e;
-    }
-  }
-  return laneTower ?? king;
+  return bestUnit ?? bestStruct;
 }
 
-/// 구조물(타워)의 타깃: 사거리 내 2D 최근접 적(레인 무관).
+/// 구조물 타깃: 사거리 내 2D 최근접 적.
 Entity? _structureTarget(Entity tower, List<Entity> all) {
   final enemy = BattleField.enemyOf(tower.owner);
   Entity? best;
@@ -48,7 +38,8 @@ Entity? _structureTarget(Entity tower, List<Entity> all) {
   for (final e in all) {
     if (e.owner != enemy || !e.isAlive) continue;
     final d = tower.pos.distanceTo(e.pos);
-    if (d <= tower.range && d < bestD) {
+    if (d <= tower.range &&
+        (d < bestD || (d == bestD && e.id < best!.id))) { // 명시적 id 타이브레이크
       bestD = d;
       best = e;
     }
@@ -56,17 +47,32 @@ Entity? _structureTarget(Entity tower, List<Entity> all) {
   return best;
 }
 
-/// 타깃을 향해 한 틱 이동/공격 상태 전이.
-/// 사거리 내면 정지+attacking, 밖이면 moving + moveSpeedPerTick 전진.
+/// 이동 목표(다리 라우팅, 코너 컷 금지). 같은 편=직행 / 미건넘·다리밖=다리입구 / 미건넘·다리안=x고정 y전진.
+Vec2 moveGoal(Entity unit, Entity target) {
+  if (BattleField.sameSide(unit.pos, target.pos)) return target.pos;
+  if (!BattleField.nearBridgeX(unit.pos.x)) {
+    return Vec2(BattleField.nearestBridgeX(unit.pos.x), BattleConfig.riverY);
+  }
+  return Vec2(BattleField.nearestBridgeX(unit.pos.x), target.pos.y);
+}
+
+/// 타깃을 향해 한 틱 이동/공격. 같은 편+사거리 내면 attacking(정지), 아니면 라우팅 이동.
+/// 강 구간에서는 x를 다리 폭으로 하드 클램프(코너 컷 방지).
 void stepToward(Entity unit, Entity target) {
-  final d = unit.pos.distanceTo(target.pos);
-  if (d <= unit.range) {
+  final sameSide = BattleField.sameSide(unit.pos, target.pos);
+  if (sameSide && unit.pos.distanceTo(target.pos) <= unit.range) {
     unit.state = EntityState.attacking;
     return;
   }
   unit.state = EntityState.moving;
-  if (unit.moveSpeedPerTick <= 0) return; // 구조물
-  final dir = (target.pos - unit.pos).normalized();
+  if (unit.moveSpeedPerTick <= 0) return;
+  final goal = moveGoal(unit, target);
+  final dir = (goal - unit.pos).normalized();
   unit.facing = dir;
-  unit.pos = unit.pos + dir.scale(unit.moveSpeedPerTick);
+  var next = unit.pos + dir.scale(unit.moveSpeedPerTick);
+  // 건너는 중(목표와 반대편)이고 강 띠 안이면 x를 다리 폭으로 클램프
+  if (!BattleField.sameSide(next, target.pos) && BattleField.inRiverBand(next)) {
+    next = Vec2(BattleField.clampToNearestBridge(next.x), next.y);
+  }
+  unit.pos = next;
 }

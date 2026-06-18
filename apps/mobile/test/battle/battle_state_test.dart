@@ -7,10 +7,10 @@ import 'package:snapforge/data/models/card_element.dart';
 
 void main() {
   test('DeployInput 필드', () {
-    const d = DeployInput(cardId: 'c1', lane: Lane.left, tick: 5);
+    const d = DeployInput(cardId: 'c1', pos: Vec2(72, 400), tick: 5);
     expect(d.cardId, 'c1');
-    expect(d.lane, Lane.left);
-    expect(d.depthY, isNull);
+    expect(d.pos, const Vec2(72, 400));
+    expect(d.tick, 5);
   });
   test('BattleState 기본 필드 + ASCII 덤프에 타워/유닛 표시', () {
     final snap = BattleState(
@@ -29,7 +29,6 @@ void main() {
             element: CardElement.metal,
             isStructure: false,
             isKing: false,
-            lane: Lane.center,
             facing: const Vec2(0, -1)),
         EntitySnapshot(
             id: 2,
@@ -42,7 +41,6 @@ void main() {
             element: CardElement.metal,
             isStructure: true,
             isKing: true,
-            lane: Lane.center,
             facing: const Vec2(0, 0)),
       ],
       meEnergy: 5,

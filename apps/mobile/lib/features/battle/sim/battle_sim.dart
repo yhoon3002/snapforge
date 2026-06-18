@@ -1,11 +1,13 @@
 import 'battle_config.dart';
 import 'battle_field.dart';
 import 'battle_state.dart';
+import 'collision.dart';
 import 'combat.dart';
 import 'entity.dart';
 import 'input.dart';
 import 'targeting.dart';
 import 'unit_spec.dart';
+import 'vec2.dart';
 
 /// 결정적 입력 기반 전투 시뮬. tick()은 고정 1/30s.
 class BattleSim {
@@ -100,10 +102,11 @@ class BattleSim {
     final spec = specs[d.cardId];
     if (spec == null) return;
     if (getEnergy() < spec.cost) return; // 에너지 부족
-    final pos = BattleField.spawnPos(owner, d.lane, depthY: d.depthY);
-    if (!BattleField.inDeployZone(owner, pos)) return; // 배치구역 밖
+    final pos = Vec2(d.pos.x.clamp(0.0, BattleConfig.fieldW),
+        d.pos.y.clamp(0.0, BattleConfig.fieldH)); // 필드 범위로 클램프(x·y 대칭)
+    if (!BattleField.inDeployZone(owner, pos)) return; // 배치구역 밖(소유자 절반)
     _entities.add(
-        Entity.unit(id: _nextId++, owner: owner, spec: spec, lane: d.lane, pos: pos));
+        Entity.unit(id: _nextId++, owner: owner, spec: spec, pos: pos));
     setEnergy(getEnergy() - spec.cost);
     queue.removeAt(handIndex);
     queue.add(d.cardId);
@@ -128,6 +131,9 @@ class BattleSim {
       }
     }
 
+    // 1.5) 분리(겹침 방지) — 이동 후, 교전 전
+    separateEntities(_entities);
+
     // 2) 교전(id 오름차순). cooldown>0이면 감소만, 0이면 공격 후 interval로 리셋.
     for (final e in ordered) {
       if (!e.isAlive || e.targetId == null) continue;
@@ -140,6 +146,7 @@ class BattleSim {
       }
       if (target == null || !target.isAlive) continue;
       if (e.pos.distanceTo(target.pos) > e.range) continue;
+      if (!BattleField.sameSide(e.pos, target.pos)) continue; // 강 건너 공격 불가(v1: 구조물 포함)
       if (e.attackCooldownTicks > 0) {
         e.attackCooldownTicks--;
         continue;
@@ -213,7 +220,6 @@ class BattleSim {
               element: e.element,
               isStructure: e.isStructure,
               isKing: e.isKing,
-              lane: e.lane,
               facing: e.facing,
             )
         ],

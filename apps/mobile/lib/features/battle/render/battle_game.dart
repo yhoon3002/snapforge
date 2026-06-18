@@ -43,22 +43,32 @@ class BattleGame extends FlameGame {
     canvas.drawRect(
         Rect.fromLTRB(riverTop.dx, riverTop.dy, riverBot.dx, riverBot.dy),
         Paint()..color = const Color(0x553A6EA5));
-    final linePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.06)
-      ..strokeWidth = 1;
-    for (final x in BattleConfig.laneX) {
-      canvas.drawLine(vp.logicalToScreen(Vec2(x, 0)),
-          vp.logicalToScreen(Vec2(x, BattleConfig.fieldH)), linePaint);
+    final bridgePaint = Paint()..color = const Color(0xFF6B5836);
+    for (final bx in BattleField.bridgesX) {
+      final tl = vp.logicalToScreen(
+          Vec2(bx - BattleField.bridgeHalfWidth, BattleConfig.riverY - 14));
+      final br = vp.logicalToScreen(
+          Vec2(bx + BattleField.bridgeHalfWidth, BattleConfig.riverY + 14));
+      canvas.drawRect(Rect.fromLTRB(tl.dx, tl.dy, br.dx, br.dy), bridgePaint);
     }
   }
 
   void _drawEntities(Canvas canvas, BattleViewport vp) {
     final positions = {for (final r in controller.renderEntities()) r.id: r};
+    final damaged = controller.damagedThisStep();
     for (final e in controller.state.entities) {
       final p = positions[e.id];
       if (p == null) continue;
-      final center = vp.logicalToScreen(Vec2(p.x, p.y));
-      final color = colorForElement(e.element);
+      // 공격 lunge: attacking이면 facing 방향으로 약간 돌출
+      var lx = p.x, ly = p.y;
+      if (e.state == 'attacking') {
+        lx += e.facing.x * 4;
+        ly += e.facing.y * 4;
+      }
+      final center = vp.logicalToScreen(Vec2(lx, ly));
+      // 피격 flash: 직전 스텝 피해 입은 엔티티는 흰색 틴트
+      final color =
+          damaged.contains(e.id) ? Colors.white : colorForElement(e.element);
       final r = vp.lengthToScreen(e.isStructure ? 26 : 14);
       if (e.isStructure) {
         canvas.drawRect(

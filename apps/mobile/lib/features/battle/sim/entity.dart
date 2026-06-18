@@ -16,7 +16,6 @@ class Entity {
   final CardElement element;
   final bool isStructure;
   final bool isKing;
-  final Lane lane;
   final EffectId effect;
 
   // 전투 파생값(불변)
@@ -41,7 +40,6 @@ class Entity {
     required this.element,
     required this.isStructure,
     required this.isKing,
-    required this.lane,
     required this.effect,
     required this.maxHp,
     required this.attackDamage,
@@ -59,7 +57,6 @@ class Entity {
     required int id,
     required Owner owner,
     required UnitSpec spec,
-    required Lane lane,
     required Vec2 pos,
   }) {
     final interval = math.max(
@@ -75,7 +72,6 @@ class Entity {
       element: spec.element,
       isStructure: false,
       isKing: false,
-      lane: lane,
       effect: spec.effect,
       maxHp: spec.health.toDouble(),
       attackDamage: spec.attack.toDouble(),
@@ -95,11 +91,10 @@ class Entity {
     return Entity._(
       id: id,
       owner: spec.owner,
-      cardId: spec.isKing ? 'king' : 'tower-${spec.lane!.name}',
+      cardId: spec.isKing ? 'king' : 'tower',
       element: CardElement.metal, // 타워 기본 원소(튜닝 대상)
       isStructure: true,
       isKing: spec.isKing,
-      lane: spec.lane ?? Lane.center,
       effect: EffectId.none,
       maxHp: spec.hp,
       attackDamage: spec.attack,

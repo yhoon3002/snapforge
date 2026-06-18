@@ -17,7 +17,6 @@ Entity _unit(CardElement el, {int attack = 30, int health = 40}) => Entity.unit(
           speed: 20,
           special: 10,
           cost: 2),
-      lane: Lane.center,
       pos: const Vec2(180, 336),
     );
 

@@ -7,6 +7,7 @@ import 'sim/battle_state.dart';
 import 'sim/battle_runner.dart';
 import 'sim/human_commander.dart';
 import 'sim/unit_spec.dart';
+import 'sim/vec2.dart';
 
 /// 테스트·렌더 보간용 최소 위치 스텁(id+x+y).
 class RenderSnapshotStub {
@@ -69,8 +70,21 @@ class BattleController extends ChangeNotifier {
   double get alpha => (_acc / _tickDuration).clamp(0, 1);
   BattleResult? get result => _current.result;
 
-  void enqueueDeploy(String cardId, Lane lane, double? depthY) =>
-      human.enqueueDeploy(cardId, lane, depthY);
+  BattleState get prevState => _prev;
+
+  /// 직전 스텝에서 hp가 감소한(피격) 엔티티 id 집합. 렌더 flash용(sim 무변경).
+  Set<int> damagedThisStep() {
+    final prevHp = {for (final e in _prev.entities) e.id: e.hp};
+    final out = <int>{};
+    for (final e in _current.entities) {
+      final ph = prevHp[e.id];
+      if (ph != null && e.hp < ph) out.add(e.id);
+    }
+    return out;
+  }
+
+  void enqueueDeploy(String cardId, Vec2 pos) =>
+      human.enqueueDeploy(cardId, pos);
 
   void advance(double dt) {
     if (_current.result != null) return;

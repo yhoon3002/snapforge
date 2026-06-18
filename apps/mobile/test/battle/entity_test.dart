@@ -19,8 +19,7 @@ UnitSpec _spec({int attack = 30, int health = 40, int speed = 20}) => UnitSpec(
 void main() {
   test('유닛 파생값: maxHp=health, dmg=attack, moveSpeed/attackInterval 공식', () {
     final e = Entity.unit(
-        id: 1, owner: Owner.me, spec: _spec(), lane: Lane.center,
-        pos: const Vec2(180, 336));
+        id: 1, owner: Owner.me, spec: _spec(), pos: const Vec2(180, 336));
     expect(e.maxHp, 40);
     expect(e.hp, 40);
     expect(e.attackDamage, 30);

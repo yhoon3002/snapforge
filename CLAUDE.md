@@ -46,19 +46,21 @@ Flutter (`apps/mobile/lib`)
 - `features/deck/deck_builder_screen.dart` — 덱 빌더(8슬롯 4×2, 컬렉션 피커 토글, 예산/저장조건). `deck_logic.dart`(순수: 예산·저장조건·사유), `data/deck_store.dart`(활성 덱 인메모리 심 = `deckStore` ChangeNotifier, mockCollection 앞 8장 시드). 홈 미리보기 탭→진입, 저장 시 store 구독으로 실시간 갱신.
 - `shared/card_widgets.dart` — StatBar, RarityPill, CostBadge, DottedSlot(공용 위젯)
 - 덱 코스트는 레어도 파생(`deckCostForRarity`: 커먼1/레어2/에픽3/레전더리4), 예산 상한 `kDeckBudgetMax=20`, `kMaxDeckSize=8`. 카드 식별은 `OwnedCard.id`(안정 고유 키, name 아님).
-- `features/battle/sim/` — **순수 Dart 전투 시뮬 코어**(사이클 A, 스펙 1–6단계). 실시간(클래시 로얄식) `BattleSim`: 결정적 틱 파이프라인(에너지→입력FIFO→타깃·이동·교전·사망→승리), 레인 스코프 전방 타깃팅 + 구조물 타깃 순서(레인타워→킹)로 킹 수렴, 에너지/핸드 큐(RNG-free), 시드 RNG, `Commander`/`AiCommander`/`BattleRunner`(입력 인터페이스 공통 → PvP는 교체). 순수(`sim/`는 flutter import 금지, 가드 테스트). **효과(ability) 미구현 — 사이클 C.**
-- `features/battle/` (사이클 B, 렌더+통합) — `battle_controller.dart`(고정 30Hz timestep + prev/current 보간[스폰즉시·사망드롭] + 입력 라우팅, ChangeNotifier), `render/battle_game.dart`(Flame 플레이스홀더: 색도형·카드아이콘·HP바), `render/battle_hud.dart`(에너지·핸드·타이머·크라운, 감당불가 회색), `render/battle_viewport.dart`(논리↔화면 좌표 단일 변환), `battle_screen.dart`(GameWidget+HUD+결과, 카드탭→필드탭 배치), `unit_adapter.dart`(**OwnedCard→UnitSpec seam**: cardId=id·cost=deckCost·effect=none), `ai_preset.dart`(mockCollection 고정 8장), `sim/human_commander.dart`(사람=Commander, 틱 스탬프). 홈 "전투 시작"→플레이 가능.
+- `features/battle/sim/` — **순수 Dart 전투 시뮬 코어**(사이클 A·D). 실시간(클래시 로얄식) `BattleSim`: 결정적 틱 파이프라인(에너지→입력FIFO→이동·**분리**·교전·사망→승리), 에너지/핸드 큐(RNG-free), 시드 RNG, `Commander`/`AiCommander`/`BattleRunner`(입력 공통 → PvP는 교체). 순수(`sim/`는 flutter import 금지, 가드 테스트). **효과(ability) 미구현 — 사이클 C.**
+- 이동/배치(**사이클 D**, 레인 폐기): **CR식 자유 배치**(내 절반 임의 x, `DeployInput`=`Vec2 pos`) + **강 + 다리 2개**(통과 불가 구역, 낙하 아님) + **근접 타깃**(aggro 내 2D 최근접) + **다리 라우팅**(반대편이면 최근접 다리로 우회 후 직행, 강구간 x 하드 클램프=코너컷 금지) + **same-side 교전**(강 건너 공격 X) + **결정적 충돌·분리**(`collision.dart`: 항상 y축 분리로 드리프트 방지, 타워=장애물이나 타깃 중인 적 타워는 예외, 강 코리도 클램프). `Lane` 완전 제거(킹/타워=`isKing`). 충돌 상수는 `battle_config`(예외 추가). **WATCH(수동 검증): 타워 same-side라 강 건너 수동적일 수 있음; 개활지 측면 산개 없음(세로 줄).**
+- `features/battle/` (사이클 B 렌더+통합, D 모션) — `battle_controller.dart`(고정 30Hz timestep + prev/current 보간[스폰즉시·사망드롭] + 입력 라우팅 + `damagedThisStep`/`prevState`, ChangeNotifier), `render/battle_game.dart`(Flame 플레이스홀더: 색도형·아이콘·HP바 + **강/다리 그리기 + 공격 lunge + 피격 flash**), `render/battle_hud.dart`(에너지·핸드·타이머·크라운, 감당불가 회색), `render/battle_viewport.dart`(논리↔화면 좌표 단일 변환), `battle_screen.dart`(GameWidget+HUD+결과, 카드탭→필드 임의지점 탭 배치), `unit_adapter.dart`(**OwnedCard→UnitSpec seam**: cardId=id·cost=deckCost·effect=none), `ai_preset.dart`(mockCollection 고정 8장), `sim/human_commander.dart`(사람=Commander, 틱 스탬프). 홈 "전투 시작"→플레이 가능. 풀 2.5D는 **사이클 E**.
 - `CardElement`/`elementMultiplier`는 `lib/data/models/card_element.dart`(순수, no flutter)로 분리, `game_models.dart`가 re-export → 기존 사용처 무수정.
 - 테스트: 덱 빌더(`deck_logic`·`deck_store`·`deck_builder_screen`) + `test/battle/*`(시뮬 골든·리플레이·순수성 가드 + 어댑터·프리셋·HumanCommander·뷰포트·컨트롤러·HUD·화면 스모크). 전체 통과.
 - 미구현 탭: 상점, 프로필. 미구현: 효과 ability(사이클 C), juice/생성아트.
 
 ## 다음 작업 (우선순위)
-1. **전투 사이클 C — 효과 ability**: 보호막·회복·가속·폭발 → 충전/반사/봉인/간파. `EffectId` 확장 + sim 효과 트리거(특수 비례, 사이클 A 설계 §효과). 사람/AI 입력 인터페이스·결정성 불변.
-2. 백엔드 **conversion/rulebook.py**(외부 AI 없이 결정적, 단위 테스트 가능)부터 → 인증 → 나머지 도메인.
-3. 상점/프로필 화면.
-4. juice·생성아트 리깅(전투 비주얼 별도 워크스트림).
+1. **전투 사이클 E — 풀 2.5D 비주얼**: 퍼스펙티브 보드·빌보드 스프라이트+그림자·y깊이 정렬·idle bob·사망 fade(state 기반 절차 모션). 순수 render(시뮬·결정성 불변). 사이클 D 손맛 검증 후.
+2. **전투 사이클 C — 효과 ability**: 보호막·회복·가속·폭발 → 충전/반사/봉인/간파. `EffectId` 확장 + sim 효과 트리거(특수 비례). 입력 인터페이스·결정성 불변.
+3. 백엔드 **conversion/rulebook.py**(결정적, 단위 테스트 가능) → 인증 → 나머지 도메인.
+4. 상점/프로필 화면.
+> (사이클 D WATCH 후속 후보: 타워 same-side 예외(강 건너 사격)·개활지 측면 산개 — 수동 플레이 판단 후.)
 
-> 참고: 게임 방향이 **턴제 → 실시간(CR식)**으로 전환됨. 전투 설계 source-of-truth: `docs/battle-phase1-spec.md`, 사이클 A(시뮬)·B(렌더+통합) 설계/계획: `docs/superpowers/specs|plans/2026-06-17-battle-sim-cycle-a*`, `...-battle-render-cycle-b*`. 사이클 B 수동 튜닝(원칙 6): 플레이감 보고 `sim/battle_config.dart` 시작값 조정. 킹 수렴 후반 난투 어색하면 sim 타깃팅 후속(원칙 5).
+> 참고: 방향 **턴제 → 실시간(CR식)**. 전투 source-of-truth: `docs/battle-phase1-spec.md`. 사이클 A(시뮬)·B(렌더)·D(이동/충돌) 설계·계획: `docs/superpowers/specs|plans/2026-06-17-battle-sim-cycle-a*`, `...-battle-render-cycle-b*`, `2026-06-18-battle-movement-cycle-d*`. **에너지 페이싱·전투 수치는 사용자가 `sim/battle_config.dart` 핫리로드 직접 튜닝**(테스트는 config 파생이라 무관).
 > 덱 빌더 후속(데이터 계층 교체 시): `deckBudget` 중복 계산·`_canAdd` 셀별 재계산은 컬렉션 규모↑ 시 최적화, 단일 덱→다중 덱 확장, 영속화(현재 인메모리). 설계/계획: `docs/superpowers/specs|plans/2026-06-16-deck-builder*`.
 
 ## 개발 실행

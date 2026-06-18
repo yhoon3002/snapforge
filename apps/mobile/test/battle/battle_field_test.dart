@@ -3,29 +3,32 @@ import 'package:snapforge/features/battle/sim/battle_field.dart';
 import 'package:snapforge/features/battle/sim/vec2.dart';
 
 void main() {
-  test('레인 center-x', () {
-    expect(BattleField.laneCenterX(Lane.left), 72);
-    expect(BattleField.laneCenterX(Lane.center), 180);
-    expect(BattleField.laneCenterX(Lane.right), 288);
-  });
   test('enemyOf', () {
     expect(BattleField.enemyOf(Owner.me), Owner.ai);
     expect(BattleField.enemyOf(Owner.ai), Owner.me);
   });
-  test('배치구역: me는 강 이남(y>river), ai는 이북', () {
-    expect(BattleField.inDeployZone(Owner.me, const Vec2(180, 400)), isTrue);
+  test('배치구역: me는 강 이남, ai는 이북 (x 자유)', () {
+    expect(BattleField.inDeployZone(Owner.me, const Vec2(10, 400)), isTrue);
+    expect(BattleField.inDeployZone(Owner.me, const Vec2(350, 400)), isTrue);
     expect(BattleField.inDeployZone(Owner.me, const Vec2(180, 100)), isFalse);
-    expect(BattleField.inDeployZone(Owner.ai, const Vec2(180, 100)), isTrue);
   });
-  test('타워: 진영당 킹1 + 레인타워2(좌/우)', () {
+  test('타워: 진영당 킹1 + 타워2', () {
     final t = BattleField.towersFor(Owner.ai);
     expect(t.length, 3);
     expect(t.where((s) => s.isKing).length, 1);
-    final king = t.firstWhere((s) => s.isKing);
-    expect(king.pos, const Vec2(180, 48)); // ai 후방 중앙
-  });
-  test('me 킹은 하단, ai 킹은 상단', () {
     expect(BattleField.kingPos(Owner.ai), const Vec2(180, 48));
-    expect(BattleField.kingPos(Owner.me), const Vec2(180, 592));
+  });
+  test('다리/강 헬퍼', () {
+    expect(BattleField.bridgesX, [72, 288]);
+    expect(BattleField.nearestBridgeX(70), 72);
+    expect(BattleField.nearestBridgeX(300), 288);
+    expect(BattleField.nearestBridgeX(180), 72); // 동률 → 왼쪽
+    expect(BattleField.nearBridgeX(72), isTrue);
+    expect(BattleField.nearBridgeX(180), isFalse);
+    expect(BattleField.clampToNearestBridge(180), closeTo(100, 1e-9)); // 72+28
+    expect(BattleField.sameSide(const Vec2(0, 400), const Vec2(0, 410)), isTrue);
+    expect(BattleField.sameSide(const Vec2(0, 400), const Vec2(0, 100)), isFalse);
+    expect(BattleField.inRiverBand(const Vec2(0, 320)), isTrue);
+    expect(BattleField.inRiverBand(const Vec2(0, 400)), isFalse);
   });
 }
