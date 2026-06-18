@@ -1,0 +1,24 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:snapforge/data/card_gen_service.dart';
+import 'package:snapforge/data/models/game_models.dart';
+
+void main() {
+  test('응답 JSON → OwnedCard 매핑(원소·효과·rarity·artBytes 디코드)', () {
+    final json = jsonDecode('''
+      {"name":"머그컵 골렘","element":"mineral",
+       "attack":40,"health":30,"speed":20,"special":10,
+       "effect":"shield","rarity":"rare","spriteBase64":"aGVsbG8="}''')
+        as Map<String, dynamic>;
+    final c = ownedCardFromResponse(json, id: 'gen-7');
+    expect(c.id, 'gen-7');
+    expect(c.name, '머그컵 골렘');
+    expect(c.element, CardElement.mineral);
+    expect(c.effect, EffectId.shield);
+    expect(c.rarity, CardRarity.rare);
+    expect(c.deckCost, 2); // rare→2
+    expect(c.attack, 40);
+    expect(c.artBytes, isNotNull);
+    expect(utf8.decode(c.artBytes!), 'hello'); // base64 디코드
+  });
+}
