@@ -29,7 +29,7 @@ CR식 **자유 배치 + 강/다리 이동 모델**로 교체하고, **최소 가
 
 - 좌표·치수는 기존 유지(`fieldW=360, fieldH=640, riverY=320`). **레인 개념 제거.**
 - 타워: 킹 `(180, 후방)`, 좌 타워 `(72, ...)`, 우 타워 `(288, ...)` — 기존 위치 재사용(king/lane tower y는 config 그대로).
-- **강**: `y=riverY` 중심 `riverHalf` 폭의 띠. 다리 외 구간은 비구조 유닛 통과 불가.
+- **강**: `y=riverY` 중심 `riverHalf` 폭의 띠. 다리 외 구간은 비구조 유닛 **통과 불가 구역**. ⚠️ 강은 "빠지는" 곳이 아님 — 유닛은 절대 물(강 띠의 다리 외 x)에 들어가지 않는다(이동·분리 모두 다리 코리도로 클램프). **별도 낙하/사망 메커니즘 없음.**
 - **다리 2개**: 중심 x `[72, 288]`(타워 x와 정렬), 각 `bridgeHalfWidth` 폭. (상수는 field/새 상수 — config 불변이라 battle_field 내 const로 둠.)
 - **자유 배치**: 내 절반(소유자별 y) + **임의 x**(필드 범위 클램프). `inDeployZone(owner, pos)`는 y만 판정(이미 x 자유).
 - 신규 순수 헬퍼:
@@ -65,6 +65,18 @@ CR식 **자유 배치 + 강/다리 이동 모델**로 교체하고, **최소 가
 - **같은 편 + 사거리 내**일 때만 `attacking`(정지). 라우팅 중이면 `moving`.
 - **WATCH (v1 그대로):** 이 same-side 게이트를 **구조물(타워)에도** 적용한다. 다만 타워가 강 건너 유닛을 못 쏴 **다리 존 압박이 약할 수** 있음 — **수동 플레이에서 타워가 수동적이면** 구조물을 예외 처리(타워는 강 건너 사거리 내 최근접 공격). 다리 커밋은 라우팅으로 자연히 되므로, **떨림(bridge jitter)이 보일 때만** 다리 폭 고정을 강화.
 
+## 5-2. 충돌·분리 (겹침 방지) [추가 필수]
+
+유닛이 한 점에 쌓이지 않게 — CR처럼 서로 못 겹치고 밀린다. **결정적 분리 패스**를 sim에 추가(순수 함수 `collision.dart`로 분리, 테스트 용이). RNG 없음.
+
+- **충돌 반경**(`battle_config`에 신규 상수 — 이번 사이클 명시적 예외): `unitCollisionRadius`(렌더 크기쯤), `towerObstacleRadius`(타워 크기쯤), `separationIterations`(안정화 반복, 예 2).
+- **이동 후** `separateEntities(all)` 호출(틱 파이프라인 순서: 타깃·이동 → **분리** → 교전 → 사망).
+  - **유닛–유닛**: id 오름차순 쌍. 거리 < 두 반경합이면 두 유닛을 선 방향으로 절반씩 밀어 분리(대칭). 완전 겹침(거리≈0)은 결정적 분리(작은 id ‑x / 큰 id +x). `separationIterations`회 반복.
+  - **유닛–타워**: 타워는 **안 밀리는 장애물** — 유닛만 `unitR+towerR` 밖으로 밀림.
+  - **강 코리도 + 경계 클램프**: 분리 후 강 띠 안 유닛은 x를 다리 코리도로 클램프(물 진입 금지, 코너컷 클램프와 일관). pos는 필드 범위로 클램프.
+- **배치 점유 무관**: 같은 위치에 deploy해도 다음 틱 분리가 밀어냄(배치 거부 불필요).
+- 결과: **다리 병목 + 유닛 비빔**(CR 느낌).
+
 ## 6. 최소 가독성 모션 (battle_game.dart — render만)
 
 - **공격 lunge**: `state==attacking`이면 `facing` 방향으로 몇 px 돌출 렌더(절차적). facing은 이동 모듈에서 최근 이동/타깃 방향으로 세팅.
@@ -76,7 +88,8 @@ CR식 **자유 배치 + 강/다리 이동 모델**로 교체하고, **최소 가
 
 | 구분 | 파일 |
 | --- | --- |
-| sim 교체 | `battle_field`·`targeting`·`entity`(lane 제거)·`input`(pos)·`battle_sim`(pos 스폰·스냅샷)·`battle_state`(snapshot lane 제거)·`ai_commander`(pos)·`sim/human_commander`(pos) |
+| sim 교체 | `battle_field`·`targeting`·`entity`(lane 제거)·`input`(pos)·`battle_sim`(pos 스폰·스냅샷·분리 호출·교전 same-side)·`battle_state`(snapshot lane 제거)·`ai_commander`(pos)·`sim/human_commander`(pos) |
+| sim 신규 | `sim/collision.dart`(`separateEntities` 결정적 분리) · `battle_config`에 충돌 상수 3개 추가(명시적 예외) |
 | render | `battle_game`(강·다리·lunge·flash)·`battle_screen`(탭→pos)·`battle_controller`(prevState/damagedThisStep) |
 | 유지 | 틱 파이프라인·`battle_runner`·`Commander` 인터페이스·`battle_rng`·`vec2`·`battle_config`·`unit_spec`·`battle_viewport`·`unit_adapter`·`ai_preset`·`battle_hud` |
 
@@ -87,6 +100,7 @@ CR식 **자유 배치 + 강/다리 이동 모델**로 교체하고, **최소 가
 - **타깃**: 근접(원거리 적 무시·최근접 선택)·구조물 폴백·id 타이브레이크.
 - **다리 라우팅 [필수]**: 반대편 목표를 향해 출발한 유닛이 (a) 다리로 x 정렬, (b) **강 구간 전 틱에서 x∈다리 폭**(끝점만이 아니라 모든 틱 단언), (c) 건넌 뒤 목표 직행. 강 건너 공격 안 함.
 - **배치**: 임의 x pos 스폰·구역 밖/ x범위 밖 거부. AI pos 유효(내 절반).
+- **충돌·분리**: 겹쳐 배치 두 유닛 → 틱 후 거리 ≥ 두 반경합 / 타워에 밀착 유닛 → 타워 반경 밖 유지 / 강 띠 내 다수 → 다리 코리도 안 유지 / 동일 입력 2회 → 동일 위치(결정성).
 - **컨트롤러**: `damagedThisStep`(hp 하락 id 집합), `prevState`.
 - **골든/리플레이**: 자유배치 시나리오로 갱신, 동일 입력/시드 → 동일. **순수성 가드** 유지.
 - 렌더 lunge/flash: 자동 테스트 어려움 → 수동.
