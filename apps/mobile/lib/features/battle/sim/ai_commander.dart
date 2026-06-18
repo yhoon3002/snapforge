@@ -1,16 +1,18 @@
+import 'battle_config.dart';
 import 'battle_field.dart';
 import 'battle_rng.dart';
 import 'battle_state.dart';
 import 'commander.dart';
 import 'input.dart';
+import 'vec2.dart';
 
-/// 단순 AI: 배치 쿨다운마다 핸드에서 첫 카드를 임의 레인에 배치 시도.
-/// 시드 RNG로 레인 선택 → 결정적. 핸드/에너지는 state에서 자기 진영 것 읽음.
-/// 실제 에너지/핸드 검증·거부는 BattleSim이 결정적으로 처리(과배치 흡수).
+/// 단순 AI: 쿨다운마다 핸드 첫 카드를 내 절반 임의 x·고정 깊이에 배치 시도.
+/// 시드 RNG → 결정적. 검증/거부는 BattleSim.
 class AiCommander extends Commander {
   final Owner owner;
   final BattleRng _rng;
   static const int _deployCooldownTicks = 30;
+  static const double _margin = 40;
   int _lastDeployTick = -1000;
 
   AiCommander(this.owner, {required int seed}) : _rng = BattleRng(seed);
@@ -20,10 +22,11 @@ class AiCommander extends Commander {
     if (tick - _lastDeployTick < _deployCooldownTicks) return const [];
     final hand = owner == Owner.me ? state.meHand : state.aiHand;
     final energy = owner == Owner.me ? state.meEnergy : state.aiEnergy;
-    if (hand.isEmpty) return const [];
-    if (energy < 1) return const [];
-    final lane = Lane.values[_rng.nextInt(3)];
+    if (hand.isEmpty || energy < 1) return const [];
+    const span = BattleConfig.fieldW - 2 * _margin;
+    final x = _margin + _rng.nextInt(span.toInt()).toDouble();
+    final y = owner == Owner.me ? BattleConfig.meSpawnY : BattleConfig.aiSpawnY;
     _lastDeployTick = tick;
-    return [DeployInput(cardId: hand.first, lane: lane, tick: tick)];
+    return [DeployInput(cardId: hand.first, pos: Vec2(x, y), tick: tick)];
   }
 }

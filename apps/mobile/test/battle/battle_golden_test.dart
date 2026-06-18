@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snapforge/features/battle/sim/battle_sim.dart';
 import 'package:snapforge/features/battle/sim/unit_spec.dart';
 import 'package:snapforge/features/battle/sim/input.dart';
-import 'package:snapforge/features/battle/sim/battle_field.dart';
+import 'package:snapforge/features/battle/sim/vec2.dart';
 import 'package:snapforge/data/models/card_element.dart';
 
 DeckSpec _deck() => DeckSpec([
@@ -23,12 +23,12 @@ String runScenario() {
   final buf = StringBuffer();
   for (var t = 0; t < 300; t++) {
     if (t == 1) {
-      sim.applyInput(
-          DeployInput(cardId: sim.state.meHand.first, lane: Lane.center, tick: t));
+      sim.applyInput(DeployInput(
+          cardId: sim.state.meHand.first, pos: const Vec2(180, 400), tick: t));
     }
     if (t == 30) {
-      sim.deployAi(
-          DeployInput(cardId: sim.state.aiHand.first, lane: Lane.center, tick: t));
+      sim.deployAi(DeployInput(
+          cardId: sim.state.aiHand.first, pos: const Vec2(180, 240), tick: t));
     }
     sim.tick();
     if (t % 60 == 0) buf.write(sim.state.debugAsciiField());

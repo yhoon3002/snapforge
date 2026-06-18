@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapforge/features/battle/sim/human_commander.dart';
 import 'package:snapforge/features/battle/sim/input.dart';
-import 'package:snapforge/features/battle/sim/battle_field.dart';
 import 'package:snapforge/features/battle/sim/battle_state.dart';
+import 'package:snapforge/features/battle/sim/vec2.dart';
 
 BattleState _emptyState(int tick) => BattleState(
       tick: tick,
@@ -21,13 +21,12 @@ BattleState _emptyState(int tick) => BattleState(
 void main() {
   test('enqueue한 의도를 decide가 비우며 적용 틱으로 스탬프', () {
     final h = HumanCommander();
-    h.enqueueDeploy('a', Lane.left, 400);
+    h.enqueueDeploy('a', const Vec2(72, 400));
     final out = h.decide(_emptyState(42), 42);
     expect(out.length, 1);
     final d = out.first as DeployInput;
     expect(d.cardId, 'a');
-    expect(d.lane, Lane.left);
-    expect(d.depthY, 400);
+    expect(d.pos, const Vec2(72, 400));
     expect(d.tick, 42); // 적용 시점 틱 스탬프
     expect(h.decide(_emptyState(43), 43), isEmpty); // 큐 비워짐
   });

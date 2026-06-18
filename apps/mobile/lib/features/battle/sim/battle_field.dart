@@ -3,13 +3,10 @@ import 'vec2.dart';
 
 enum Owner { me, ai }
 
-enum Lane { left, center, right }
-
-/// 타워 스폰 명세(BattleSim 초기화 시 구조물 엔티티 생성에 사용).
+/// 타워 스폰 명세(BattleSim 초기화 시 구조물 엔티티 생성). 좌/우는 위치(pos)일 뿐.
 class TowerSpec {
   final Owner owner;
   final bool isKing;
-  final Lane? lane; // 킹은 null
   final Vec2 pos;
   final double hp;
   final double attack;
@@ -18,7 +15,6 @@ class TowerSpec {
   const TowerSpec({
     required this.owner,
     required this.isKing,
-    required this.lane,
     required this.pos,
     required this.hp,
     required this.attack,
@@ -27,61 +23,82 @@ class TowerSpec {
   });
 }
 
-/// 필드 기하·타워·레인 helper. 순수 정적 함수.
+/// 필드 기하·강·다리 helper. 순수 정적 함수. (config 불변 — 강/다리 상수는 여기 const)
 class BattleField {
-  static double laneCenterX(Lane lane) => BattleConfig.laneX[lane.index];
+  // 강 띠 반높이 / 다리 반폭 / 다리 중심 x (좌·우, 타워 x와 정렬)
+  static const double riverHalf = 24;
+  static const double bridgeHalfWidth = 28;
+  static const List<double> bridgesX = [72, 288];
 
   static Owner enemyOf(Owner o) => o == Owner.me ? Owner.ai : Owner.me;
 
-  /// me는 강 이남(y>river), ai는 강 이북(y<river)에만 배치 가능.
+  /// me는 강 이남(y>river), ai는 강 이북(y<river). x는 자유(필드 범위는 호출측 클램프).
   static bool inDeployZone(Owner o, Vec2 pos) => o == Owner.me
       ? pos.y > BattleConfig.riverY
       : pos.y < BattleConfig.riverY;
 
-  /// 기본 스폰 위치(lane 중앙, 강 바로 뒤). depthY 지정 시 그 y.
-  static Vec2 spawnPos(Owner o, Lane lane, {double? depthY}) => Vec2(
-        laneCenterX(lane),
-        depthY ?? (o == Owner.me ? BattleConfig.meSpawnY : BattleConfig.aiSpawnY),
-      );
+  /// 강 같은 편인가(둘 다 강 위 또는 둘 다 아래). y==river는 위쪽(ai) 편으로 취급.
+  static bool sameSide(Vec2 a, Vec2 b) =>
+      (a.y < BattleConfig.riverY) == (b.y < BattleConfig.riverY);
+
+  /// 강 띠 안인가.
+  static bool inRiverBand(Vec2 p) =>
+      (p.y - BattleConfig.riverY).abs() <= riverHalf;
+
+  /// 가장 가까운 다리 중심 x(동률은 작은 x=왼쪽).
+  static double nearestBridgeX(double x) {
+    var best = bridgesX.first;
+    var bestD = (x - best).abs();
+    for (final b in bridgesX) {
+      final d = (x - b).abs();
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /// 어떤 다리의 폭(±bridgeHalfWidth) 안인가.
+  static bool nearBridgeX(double x) {
+    for (final b in bridgesX) {
+      if ((x - b).abs() <= bridgeHalfWidth) return true;
+    }
+    return false;
+  }
+
+  /// x를 가장 가까운 다리 폭으로 클램프.
+  static double clampToNearestBridge(double x) {
+    final b = nearestBridgeX(x);
+    return x.clamp(b - bridgeHalfWidth, b + bridgeHalfWidth);
+  }
 
   static double _kingY(Owner o) =>
       o == Owner.ai ? 48 : BattleConfig.fieldH - 48;
-  static double _laneTowerY(Owner o) =>
+  static double _towerY(Owner o) =>
       o == Owner.ai ? 192 : BattleConfig.fieldH - 192;
 
-  static Vec2 kingPos(Owner o) => Vec2(BattleConfig.laneX[1], _kingY(o));
-  static Vec2 laneTowerPos(Owner o, Lane lane) =>
-      Vec2(laneCenterX(lane), _laneTowerY(o));
+  static Vec2 kingPos(Owner o) => Vec2(BattleConfig.fieldW / 2, _kingY(o));
 
   static List<TowerSpec> towersFor(Owner o) => [
         TowerSpec(
           owner: o,
           isKing: true,
-          lane: null,
           pos: kingPos(o),
           hp: BattleConfig.kingHp,
           attack: BattleConfig.kingAttack,
           range: BattleConfig.kingRange,
           attackIntervalTicks: BattleConfig.kingAttackIntervalTicks,
         ),
-        for (final lane in [Lane.left, Lane.right])
+        for (final bx in bridgesX)
           TowerSpec(
             owner: o,
             isKing: false,
-            lane: lane,
-            pos: laneTowerPos(o, lane),
+            pos: Vec2(bx, _towerY(o)),
             hp: BattleConfig.laneTowerHp,
             attack: BattleConfig.laneTowerAttack,
             range: BattleConfig.laneTowerRange,
             attackIntervalTicks: BattleConfig.laneTowerAttackIntervalTicks,
           ),
       ];
-
-  /// 레인 폴리라인(렌더/디버그용). 시뮬 이동은 구조물 타깃 순서로 실현(설계 §6 구현 노트).
-  /// o가 적 킹으로 향하는 정점들: 좌/우=[적 레인타워, 적 킹], 중앙=[적 킹].
-  static List<Vec2> laneWaypoints(Owner o, Lane lane) {
-    final e = enemyOf(o);
-    if (lane == Lane.center) return [kingPos(e)];
-    return [laneTowerPos(e, lane), kingPos(e)];
-  }
 }

@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snapforge/features/battle/sim/battle_sim.dart';
 import 'package:snapforge/features/battle/sim/unit_spec.dart';
 import 'package:snapforge/features/battle/sim/input.dart';
-import 'package:snapforge/features/battle/sim/battle_field.dart';
 import 'package:snapforge/features/battle/sim/battle_state.dart';
+import 'package:snapforge/features/battle/sim/vec2.dart';
 import 'package:snapforge/data/models/card_element.dart';
 
 DeckSpec _deck(int attack, int health) => DeckSpec([
@@ -25,7 +25,7 @@ void main() {
     for (var t = 0; t < 5400; t++) {
       if (t % 15 == 1) {
         sim.applyInput(DeployInput(
-            cardId: sim.state.meHand.first, lane: Lane.center, tick: t));
+            cardId: sim.state.meHand.first, pos: const Vec2(180, 400), tick: t));
       }
       sim.tick();
       if (sim.result != null) break;

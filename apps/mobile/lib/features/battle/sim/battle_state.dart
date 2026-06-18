@@ -28,7 +28,6 @@ class EntitySnapshot {
   final CardElement element;
   final bool isStructure;
   final bool isKing;
-  final Lane lane;
   final Vec2 facing;
   const EntitySnapshot({
     required this.id,
@@ -41,7 +40,6 @@ class EntitySnapshot {
     required this.element,
     required this.isStructure,
     required this.isKing,
-    required this.lane,
     required this.facing,
   });
 }
