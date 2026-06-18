@@ -1,3 +1,5 @@
+import '../../../data/models/effect_id.dart';
+import 'battle_config.dart';
 import 'entity.dart';
 
 /// explode가 적 구조물 파괴 시 크라운 델타.
@@ -15,7 +17,21 @@ void applyPeriodicEffects(List<Entity> ordered) {
 
 /// on-deploy 효과 — shield. 배치 직후 호출.
 void applyDeployEffect(Entity deployed, List<Entity> entities) {
-  // C2에서 구현.
+  switch (deployed.effect) {
+    case EffectId.shield:
+      final amount = deployed.special * BattleConfig.shieldK;
+      for (final e in entities) {
+        // 아군 유닛만(구조물 제외 — 타워 버프로 수비 과강화 방지)
+        if (e.owner != deployed.owner || !e.isAlive || e.isStructure) continue;
+        if (e.pos.distanceTo(deployed.pos) > BattleConfig.shieldRadius) continue;
+        e.shieldHp += amount; // stack(가산, 순서 무관)
+      }
+      break;
+    case EffectId.none:
+    case EffectId.explode:
+    case EffectId.healAura:
+      break;
+  }
 }
 
 /// on-death 효과 — explode. §3 동결·단일패스. 구조물 파괴 크라운 델타.
