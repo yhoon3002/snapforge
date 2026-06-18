@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 
@@ -16,10 +18,33 @@ class BattleGame extends FlameGame {
 
   BattleGame({required this.controller, required this.cardLookup});
 
+  // 렌더 전용 상태(결정성/sim과 무관).
+  double _elapsed = 0; // bob 위상용 누적 렌더 시간
+  final Map<int, _Ghost> _ghosts = {}; // 사망 fade 고스트(id별)
+
   @override
   void update(double dt) {
     super.update(dt);
     controller.advance(dt);
+    _elapsed += dt;
+    // 사망 fade 등록: 직전 스텝 제거된 엔티티를 prev 스냅샷으로 캡처.
+    final removed = controller.removedThisStep();
+    if (removed.isNotEmpty) {
+      final prev = {for (final e in controller.prevState.entities) e.id: e};
+      for (final id in removed) {
+        if (_ghosts.containsKey(id)) continue;
+        final e = prev[id];
+        if (e == null) continue;
+        final card = cardLookup[e.cardId];
+        final icon = card?.icon ?? (e.isKing ? Icons.castle : Icons.shield);
+        _ghosts[id] = _Ghost(
+            e.pos.x, e.pos.y, colorForElement(e.element), icon, e.isStructure);
+      }
+    }
+    _ghosts.removeWhere((_, g) {
+      g.age += dt;
+      return g.age >= _Ghost.fadeDuration;
+    });
   }
 
   @override
@@ -32,6 +57,7 @@ class BattleGame extends FlameGame {
     final vp = BattleViewport(screenSize: Size(cs.x, cs.y));
     _drawField(canvas, vp, cs.x, cs.y);
     _drawEntities(canvas, vp);
+    _drawGhosts(canvas, vp);
   }
 
   void _drawField(Canvas canvas, BattleViewport vp, double w, double h) {
@@ -95,9 +121,13 @@ class BattleGame extends FlameGame {
       final ground = vp.logicalToScreen(Vec2(lx, ly));
       final sc = vp.scaleAt(ly);
       final r = (e.isStructure ? 26.0 : 14.0) * sc;
-      _drawShadow(canvas, ground, r);
+      _drawShadow(canvas, ground, r); // 그림자 지면 고정(bob 안 함)
+      // idle bob: 아이콘 빌보드만 세로로 살짝(구조물 제외). 그림자와 분리.
+      final bob = e.isStructure
+          ? 0.0
+          : math.sin(_elapsed * 3.0 + e.id * 0.7) * 3.0 * sc;
       // 빌보드: 접지점 위로 세움
-      final bill = Offset(ground.dx, ground.dy - r * 1.6);
+      final bill = Offset(ground.dx, ground.dy - r * 1.6 - bob);
       // 피격 flash: 직전 스텝 피해 입은 엔티티는 흰색 틴트
       final color =
           damaged.contains(e.id) ? Colors.white : colorForElement(e.element);
@@ -109,10 +139,26 @@ class BattleGame extends FlameGame {
     }
   }
 
-  void _drawShadow(Canvas canvas, Offset ground, double r) {
+  void _drawShadow(Canvas canvas, Offset ground, double r,
+      {double alpha = 0.3}) {
     canvas.drawOval(
         Rect.fromCenter(center: ground, width: r * 2.0, height: r * 0.8),
-        Paint()..color = Colors.black.withValues(alpha: 0.3));
+        Paint()..color = Colors.black.withValues(alpha: alpha));
+  }
+
+  /// 사망 fade 고스트: 직전 위치에서 짧게 페이드아웃(팝 아웃 방지). 렌더 전용.
+  void _drawGhosts(Canvas canvas, BattleViewport vp) {
+    for (final g in _ghosts.values) {
+      final ground = vp.logicalToScreen(Vec2(g.x, g.y));
+      final sc = vp.scaleAt(g.y);
+      final r = (g.isStructure ? 26.0 : 14.0) * sc;
+      final a = (1 - g.age / _Ghost.fadeDuration).clamp(0.0, 1.0);
+      _drawShadow(canvas, ground, r, alpha: 0.3 * a);
+      final c = Offset(ground.dx, ground.dy - r * 1.6);
+      canvas.drawCircle(
+          c, r, Paint()..color = g.color.withValues(alpha: 0.6 * a));
+      _drawIcon(canvas, g.icon, c, r, Colors.white.withValues(alpha: a));
+    }
   }
 
   void _drawBillboard(Canvas canvas, Offset c, double r, Color color,
@@ -163,4 +209,18 @@ class BattleGame extends FlameGame {
     )..layout();
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
   }
+}
+
+/// 사망 fade 고스트 상태(렌더 전용). 사망 시점의 위치·외형을 캡처해 페이드.
+class _Ghost {
+  static const double fadeDuration = 0.45; // 초
+
+  final double x;
+  final double y;
+  final Color color;
+  final IconData icon;
+  final bool isStructure;
+  double age = 0;
+
+  _Ghost(this.x, this.y, this.color, this.icon, this.isStructure);
 }
