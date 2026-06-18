@@ -18,7 +18,8 @@
 
 ## File Structure
 
-- sim 교체: `battle_field.dart`(강·다리·헬퍼, Lane 제거), `entity.dart`(lane 제거), `input.dart`(DeployInput pos), `battle_state.dart`(snapshot lane 제거), `battle_sim.dart`(pos 스폰·snapshot·same-side 교전), `targeting.dart`(근접+라우팅), `ai_commander.dart`(pos), `human_commander.dart`(pos).
+- sim 교체: `battle_field.dart`(강·다리·헬퍼, Lane 제거), `entity.dart`(lane 제거), `input.dart`(DeployInput pos), `battle_state.dart`(snapshot lane 제거), `battle_sim.dart`(pos 스폰·snapshot·same-side 교전·분리 호출), `targeting.dart`(근접+라우팅), `ai_commander.dart`(pos), `human_commander.dart`(pos).
+- sim 신규: `collision.dart`(`separateEntities` 결정적 분리) + `battle_config.dart` 충돌 상수 3개(명시적 예외).
 - render: `battle_screen.dart`(탭→pos), `battle_controller.dart`(prevState/damagedThisStep), `render/battle_game.dart`(강·다리·lunge·flash).
 - 테스트: 모델 변경에 맞춰 `test/battle/*` 갱신.
 
@@ -553,7 +554,201 @@ git commit -m "feat(battle): 이동/배치 모델 교체(자유배치·강/다�
 
 ---
 
-## Task 3: 렌더 모션 — prevState/피해감지 + 강·다리 그리기 + lunge·flash
+## Task 3: 충돌·분리 패스 (collision.dart) — 겹침 방지 [추가 필수]
+
+모델 교체(Task 2)가 컴파일·그린된 뒤 추가. 결정적 분리 패스(순수). 강은 통과 불가 구역이라 분리도 다리 코리도로 클램프(물 진입·낙하 없음).
+
+**Files:** Modify `sim/battle_config.dart`, `sim/battle_sim.dart`. Create `sim/collision.dart`, `test/battle/collision_test.dart`.
+
+### Step 1 — battle_config에 충돌 상수 추가
+
+`apps/mobile/lib/features/battle/sim/battle_config.dart`의 `BattleConfig` 클래스 끝(마지막 상수 뒤, 닫는 `}` 직전)에 추가:
+```dart
+
+  // 충돌·분리 (사이클 D — 겹침 방지). 에너지/스탯 페이싱과 무관한 신규 튜닝값.
+  static const double unitCollisionRadius = 10;
+  static const double towerObstacleRadius = 24;
+  static const int separationIterations = 2;
+```
+
+### Step 2 — 실패 테스트 작성
+
+`apps/mobile/test/battle/collision_test.dart`:
+```dart
+import 'package:flutter_test/flutter_test.dart';
+import 'package:snapforge/features/battle/sim/collision.dart';
+import 'package:snapforge/features/battle/sim/entity.dart';
+import 'package:snapforge/features/battle/sim/unit_spec.dart';
+import 'package:snapforge/features/battle/sim/battle_field.dart';
+import 'package:snapforge/features/battle/sim/battle_config.dart';
+import 'package:snapforge/features/battle/sim/vec2.dart';
+import 'package:snapforge/data/models/card_element.dart';
+
+Entity _u(int id, Vec2 pos) => Entity.unit(
+      id: id,
+      owner: Owner.me,
+      spec: const UnitSpec(
+          cardId: 'u',
+          element: CardElement.metal,
+          attack: 20,
+          health: 50,
+          speed: 20,
+          special: 10,
+          cost: 2),
+      pos: pos,
+    );
+
+void main() {
+  test('겹쳐 배치 두 유닛 → 분리(거리 ≥ 두 반경합)', () {
+    final a = _u(1, const Vec2(180, 400));
+    final b = _u(2, const Vec2(180, 400)); // 완전 겹침
+    separateEntities([a, b]);
+    expect(a.pos.distanceTo(b.pos),
+        greaterThanOrEqualTo(2 * BattleConfig.unitCollisionRadius - 1e-6));
+  });
+
+  test('타워에 밀착한 유닛 → 타워 반경 밖 유지(타워 고정)', () {
+    final spec = BattleField.towersFor(Owner.ai).firstWhere((s) => s.isKing);
+    final tower = Entity.structure(id: 100, spec: spec);
+    final u = _u(1, spec.pos); // 타워와 같은 위치
+    separateEntities([u, tower]);
+    expect(
+        u.pos.distanceTo(tower.pos),
+        greaterThanOrEqualTo(BattleConfig.unitCollisionRadius +
+            BattleConfig.towerObstacleRadius -
+            1e-6));
+    expect(tower.pos, spec.pos); // 타워 안 밀림
+  });
+
+  test('강 띠 내 다수 유닛 → 다리 코리도 안 유지', () {
+    final units = [for (var i = 0; i < 5; i++) _u(i + 1, Vec2(72.0 + i, 320))];
+    separateEntities(units);
+    for (final u in units) {
+      expect(BattleField.nearBridgeX(u.pos.x), isTrue, reason: '${u.pos}');
+    }
+  });
+
+  test('결정성: 동일 입력 2회 → 동일 위치', () {
+    List<Vec2> run() {
+      final us = [
+        for (var i = 0; i < 6; i++) _u(i + 1, Vec2(180.0 + (i % 2), 400.0))
+      ];
+      separateEntities(us);
+      return [for (final u in us) u.pos];
+    }
+    expect(run(), run());
+  });
+}
+```
+
+### Step 3 — 실패 확인
+
+Run: `cd apps/mobile && flutter test test/battle/collision_test.dart`
+Expected: FAIL — `collision.dart` 없음.
+
+### Step 4 — collision.dart 구현
+
+`apps/mobile/lib/features/battle/sim/collision.dart`:
+```dart
+import 'battle_config.dart';
+import 'battle_field.dart';
+import 'entity.dart';
+import 'vec2.dart';
+
+/// 결정적 분리 패스(겹침 방지). 이동 후 호출. RNG 없음, id 순.
+/// 유닛–유닛 대칭 밀기, 유닛–타워(타워 고정) 밀기, 강 코리도·필드 경계 클램프(물 진입 금지).
+void separateEntities(List<Entity> all) {
+  final units = [
+    for (final e in all)
+      if (!e.isStructure && e.isAlive) e
+  ]..sort((a, b) => a.id.compareTo(b.id));
+  final towers = [
+    for (final e in all)
+      if (e.isStructure && e.isAlive) e
+  ];
+  const ur = BattleConfig.unitCollisionRadius;
+  const uu = 2 * ur;
+  const ut = ur + BattleConfig.towerObstacleRadius;
+
+  for (var iter = 0; iter < BattleConfig.separationIterations; iter++) {
+    // 유닛–유닛 (id 오름차순 쌍)
+    for (var i = 0; i < units.length; i++) {
+      for (var j = i + 1; j < units.length; j++) {
+        final a = units[i];
+        final b = units[j];
+        final delta = b.pos - a.pos;
+        final dist = delta.length;
+        if (dist >= uu) continue;
+        if (dist < 1e-6) {
+          a.pos = Vec2(a.pos.x - uu / 2, a.pos.y); // 작은 id ‑x
+          b.pos = Vec2(b.pos.x + uu / 2, b.pos.y); // 큰 id +x
+          continue;
+        }
+        final push = (uu - dist) / 2;
+        final dir = delta.scale(1 / dist);
+        a.pos = a.pos - dir.scale(push);
+        b.pos = b.pos + dir.scale(push);
+      }
+    }
+    // 유닛–타워 (타워 고정 — 유닛만 밀림)
+    for (final u in units) {
+      for (final t in towers) {
+        final delta = u.pos - t.pos;
+        final dist = delta.length;
+        if (dist >= ut) continue;
+        if (dist < 1e-6) {
+          u.pos = Vec2(t.pos.x + ut, t.pos.y);
+          continue;
+        }
+        u.pos = t.pos + delta.scale(ut / dist);
+      }
+    }
+    // 강 코리도 + 필드 경계 클램프 (물 진입 금지, 코너컷 일관)
+    for (final u in units) {
+      var p = u.pos;
+      if (BattleField.inRiverBand(p)) {
+        p = Vec2(BattleField.clampToNearestBridge(p.x), p.y);
+      }
+      p = Vec2(p.x.clamp(0.0, BattleConfig.fieldW),
+          p.y.clamp(0.0, BattleConfig.fieldH));
+      u.pos = p;
+    }
+  }
+}
+```
+
+### Step 5 — 통과 확인
+
+Run: `cd apps/mobile && flutter test test/battle/collision_test.dart`
+Expected: PASS (4 tests).
+
+### Step 6 — battle_sim에 분리 패스 연결
+
+`apps/mobile/lib/features/battle/sim/battle_sim.dart`:
+- 상단 import에 `import 'collision.dart';` 추가.
+- `_stepEntities`에서 이동(1단계) 직후·교전(2단계) 직전에 분리 호출. `// 2) 교전(id 오름차순)...` 주석 줄 바로 앞에 삽입:
+```dart
+    // 1.5) 분리(겹침 방지) — 이동 후, 교전 전
+    separateEntities(_entities);
+
+```
+
+### Step 7 — 전체 그린 + 분석
+
+Run: `cd apps/mobile && flutter test && flutter analyze lib/features/battle`
+Expected: 전체 통과; analyze No issues; 순수성 가드 통과(collision.dart 순수).
+> 분리로 위치가 미세 변동해 `battle_sim_combat`/`golden`의 타이밍이 흔들리면, 단언을 완화하지 말고 **틱 수를 늘려** 도달을 보장하라(결정성·근접 도달 유지).
+
+### Step 8 — 커밋
+```bash
+cd apps/mobile
+git add lib/features/battle/sim/collision.dart lib/features/battle/sim/battle_config.dart lib/features/battle/sim/battle_sim.dart test/battle/collision_test.dart
+git commit -m "feat(battle): 결정적 충돌·분리 패스(겹침 방지, 타워 장애물, 다리 코리도)"
+```
+
+---
+
+## Task 4: 렌더 모션 — prevState/피해감지 + 강·다리 그리기 + lunge·flash
 
 **Files:** Modify `battle_controller.dart`, `render/battle_game.dart`. Test `test/battle/battle_controller_test.dart`(damagedThisStep 추가).
 
@@ -677,7 +872,7 @@ git commit -m "feat(battle): 렌더 — 강/다리 그리기 + 공격 lunge + �
 
 ---
 
-## Task 4: 전체 검증 + 수동 플레이 + CLAUDE.md
+## Task 5: 전체 검증 + 수동 플레이 + CLAUDE.md
 
 **Files:** Modify `CLAUDE.md`
 
@@ -708,7 +903,7 @@ git commit -m "docs: 전투 사이클 D(이동/배치 모델 교체) 완료 반�
 
 ## Self-Review 메모
 
-- **스펙 커버리지**: Lane 제거 §2→Task2 Step1-9 / 필드·다리 §3→Step1 / DeployInput pos §4→Step3,5 / 근접·라우팅·same-side §5→Step5,6 / 최소 모션 §6→Task3 / 테스트 §8→Step10·Task3 / 수동 §8→Task4.
+- **스펙 커버리지**: Lane 제거 §2→Task2 Step1-9 / 필드·다리·강(통과불가·낙하없음) §3→Step1 / DeployInput pos §4→Step3,5 / 근접·라우팅·same-side §5→Step5,6 / 충돌·분리 §5-2→Task3 / 최소 모션 §6→Task4 / 테스트 §8→Step10·Task3·Task4 / 수동 §8→Task5.
 - **[필수] 코너컷**: targeting `moveGoal` 3-케이스 + `stepToward` 강구간 x 하드 클램프(Step6). 라우팅 테스트가 **강 구간 매 틱 x∈다리폭** 단언(Step10 targeting_test).
 - **[권장] Lane 완전 제거**: enum/필드/스냅샷/DeployInput 전부 제거, 킹/타워는 isKing(Step1,2,3,4).
 - **flash**: 컨트롤러 prev/current hp 비교(sim 무변경, Task3 Step3).
