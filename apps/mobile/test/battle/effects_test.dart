@@ -117,4 +117,47 @@ void main() {
     expect(src.hp, closeTo(50 + heal, 1e-9)); // 자신(유닛) O
     expect(tower.hp, 100); // 구조물 X
   });
+
+  test('explode 단일패스(연쇄 없음): AoE로 죽은 폭발유닛은 안 터짐', () {
+    // A(me,explode,hp=0=전투사망) → AoE가 B(ai,explode) 죽임. C(me)는 A 반경밖·B 반경안.
+    final a = _unit(1, Owner.me, const Vec2(100, 100),
+        effect: EffectId.explode, special: 50)
+      ..hp = 0;
+    final b = _unit(2, Owner.ai, const Vec2(140, 100),
+        effect: EffectId.explode, special: 50, health: 30);
+    final c = _unit(3, Owner.me, const Vec2(175, 100), health: 100);
+    final crowns = resolveDeaths([a, b, c]);
+    expect(b.hp, lessThanOrEqualTo(0)); // A가 B 처치(dist40<45, dmg60>30)
+    expect(c.hp, 100); // B가 안 터져 C 무손상(연쇄 없음)
+    expect(crowns.me, 0);
+    expect(crowns.ai, 0);
+  });
+
+  test('explode: 반경내 적 유닛 피해 + 구조물 파괴 크라운', () {
+    final a = _unit(1, Owner.me, const Vec2(100, 100),
+        effect: EffectId.explode, special: 50)
+      ..hp = 0;
+    final enemyUnit = _unit(2, Owner.ai, const Vec2(120, 100), health: 100);
+    final tower = Entity.structure(id: 9, spec: BattleField.towersFor(Owner.ai).first)
+      ..hp = 5;
+    final a2 = _unit(3, Owner.me, Vec2(tower.pos.x, tower.pos.y),
+        effect: EffectId.explode, special: 50)
+      ..hp = 0;
+    final crowns = resolveDeaths([a, enemyUnit, a2, tower]);
+    expect(enemyUnit.hp, lessThan(100)); // 피해
+    expect(tower.hp, lessThanOrEqualTo(0)); // 파괴
+    expect(crowns.me, 1); // me 폭발이 ai 구조물 파괴
+  });
+
+  test('explode AoE에 elementMultiplier 적용(typed, 공격과 일관)', () {
+    // metal 폭발 vs organic 적 → 1.3배
+    final a = _unit(1, Owner.me, const Vec2(100, 100),
+        effect: EffectId.explode, special: 50, element: CardElement.metal)
+      ..hp = 0;
+    final org = _unit(2, Owner.ai, const Vec2(120, 100),
+        health: 1000, element: CardElement.organic);
+    resolveDeaths([a, org]);
+    final expected = 50 * BattleConfig.explodeDamageK * 1.3;
+    expect(1000 - org.hp, closeTo(expected, 1e-6));
+  });
 }

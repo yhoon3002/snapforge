@@ -1,5 +1,8 @@
+import '../../../data/models/card_element.dart';
 import '../../../data/models/effect_id.dart';
 import 'battle_config.dart';
+import 'battle_field.dart';
+import 'combat.dart';
 import 'entity.dart';
 
 /// explode가 적 구조물 파괴 시 크라운 델타.
@@ -46,6 +49,28 @@ void applyDeployEffect(Entity deployed, List<Entity> entities) {
 
 /// on-death 효과 — explode. §3 동결·단일패스. 구조물 파괴 크라운 델타.
 CrownDelta resolveDeaths(List<Entity> entities) {
-  // C4에서 구현.
-  return CrownDelta.zero;
+  // §3: 이번 컷의 폭발 사망자만 **먼저 동결**(AoE로 죽는 유닛은 미포함 = 연쇄 없음).
+  final victims = <Entity>[
+    for (final e in entities)
+      if (e.hp <= 0 && e.effect == EffectId.explode) e
+  ]..sort((a, b) => a.id.compareTo(b.id));
+  var me = 0, ai = 0;
+  for (final v in victims) {
+    final base = v.special * BattleConfig.explodeDamageK;
+    if (base <= 0) continue;
+    for (final e in entities) {
+      if (e.owner == v.owner || !e.isAlive) continue; // 적·생존만(friendly fire 없음)
+      if (e.pos.distanceTo(v.pos) > BattleConfig.explodeRadius) continue;
+      // typed: 공격과 일관되게 elementMultiplier 적용
+      final died = applyDamage(e, base * elementMultiplier(v.element, e.element));
+      if (died && e.isStructure) {
+        if (v.owner == Owner.me) {
+          me++;
+        } else {
+          ai++;
+        }
+      }
+    }
+  }
+  return CrownDelta(me, ai);
 }
