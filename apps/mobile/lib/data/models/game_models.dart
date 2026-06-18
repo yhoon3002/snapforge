@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'card_element.dart';
 import 'effect_id.dart';
@@ -153,6 +155,7 @@ class OwnedCard {
   final String effectName;
   final String effectDesc;
   final EffectId effect; // 시뮬 효과 ability(사이클 C)
+  final Uint8List? artBytes; // 생성 스프라이트(null→icon 폴백)
   const OwnedCard({
     required this.id,
     required this.name,
@@ -167,6 +170,7 @@ class OwnedCard {
     required this.effectName,
     required this.effectDesc,
     this.effect = EffectId.none,
+    this.artBytes,
   });
 
   /// 레어도에서 파생되는 덱 코스트.
