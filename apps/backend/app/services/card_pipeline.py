@@ -4,7 +4,10 @@ import io
 
 from PIL import Image
 
+from app.core.config import settings
 from app.integrations.claude_card import draft_card_from_photo
+from app.integrations.fal_bg import remove_background
+from app.integrations.fal_gen import characterize
 from app.services.card_normalize import normalize_card
 
 
@@ -20,5 +23,12 @@ def _stub_sprite_base64(photo_bytes: bytes) -> str:
 async def generate_card(photo_bytes: bytes, media_type: str) -> dict:
     draft = await draft_card_from_photo(photo_bytes, media_type)
     card = normalize_card(draft)
-    card["spriteBase64"] = _stub_sprite_base64(photo_bytes)  # ②: await characterize(...)
+    if settings.fal_key:
+        # ② FAL 키 있으면 캐릭터화 + 배경제거
+        sprite = await characterize(photo_bytes, media_type)
+        sprite = await remove_background(sprite)
+        card["spriteBase64"] = base64.standard_b64encode(sprite).decode()
+    else:
+        # ① 키 없으면 입력 사진 echo(데이터 흐름 검증)
+        card["spriteBase64"] = _stub_sprite_base64(photo_bytes)
     return card

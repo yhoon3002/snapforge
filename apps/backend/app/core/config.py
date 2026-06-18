@@ -21,3 +21,9 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# fal_client는 FAL_KEY 환경변수를 읽음 → .env 값을 프로세스 환경에 노출.
+if settings.fal_key:
+    import os
+
+    os.environ.setdefault("FAL_KEY", settings.fal_key)
