@@ -4,6 +4,7 @@ import 'package:snapforge/features/battle/ai_preset.dart';
 import 'package:snapforge/features/battle/unit_adapter.dart';
 import 'package:snapforge/features/battle/sim/battle_field.dart';
 import 'package:snapforge/features/battle/sim/vec2.dart';
+import 'package:snapforge/data/models/effect_id.dart';
 import 'package:snapforge/data/mock/mock_data.dart';
 
 BattleController _ctrl() => BattleController(
@@ -67,6 +68,14 @@ void main() {
     );
     expect(lerped.single.x, closeTo(5, 1e-9));
     expect(lerped.single.y, closeTo(10, 1e-9));
+  });
+
+  test('스냅샷 effect·shieldHp 노출(기본값 none/0)', () {
+    final c = _ctrl();
+    c.advance(1 / 30);
+    final any = c.state.entities.first;
+    expect(any.effect, isA<EffectId>());
+    expect(any.shieldHp, isA<double>());
   });
 
   test('EntitySnapshot.targetId: 교전 시 공격자가 타깃 id 노출', () {

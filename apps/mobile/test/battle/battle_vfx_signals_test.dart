@@ -48,4 +48,12 @@ void main() {
     expect(d[1], closeTo(20, 1e-9));
     expect(d.containsKey(2), isFalse); // 무피해 제외
   });
+
+  test('healAmountsBetween: hp 증가분만 양수로', () {
+    final prev = [_snap(1, cd: 0, hp: 50), _snap(2, cd: 0, hp: 50)];
+    final cur = [_snap(1, cd: 0, hp: 70), _snap(2, cd: 0, hp: 50)];
+    final h = healAmountsBetween(prev: prev, current: cur);
+    expect(h[1], closeTo(20, 1e-9));
+    expect(h.containsKey(2), isFalse); // 무회복 제외
+  });
 }

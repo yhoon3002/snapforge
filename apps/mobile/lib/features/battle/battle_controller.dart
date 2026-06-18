@@ -90,6 +90,20 @@ Map<int, double> damageAmountsBetween({
   return out;
 }
 
+/// 순수: 이번 스텝 hp 증가분({id: gain}). 회복 "+X" 렌더용(damageAmountsBetween 역).
+Map<int, double> healAmountsBetween({
+  required List<EntitySnapshot> prev,
+  required List<EntitySnapshot> current,
+}) {
+  final prevHp = {for (final e in prev) e.id: e.hp};
+  final out = <int, double>{};
+  for (final e in current) {
+    final ph = prevHp[e.id];
+    if (ph != null && e.hp > ph) out[e.id] = e.hp - ph;
+  }
+  return out;
+}
+
 /// 고정 timestep 드라이버 + 보간 + 입력 라우팅.
 class BattleController extends ChangeNotifier {
   static const double _tickDuration = 1 / 30;
@@ -153,6 +167,10 @@ class BattleController extends ChangeNotifier {
   /// 이번 스텝 피해량({victimId: delta}) — 렌더 데미지 숫자용.
   Map<int, double> damageAmountsThisStep() =>
       damageAmountsBetween(prev: _prev.entities, current: _current.entities);
+
+  /// 이번 스텝 회복량({id: gain}) — 렌더 +X용.
+  Map<int, double> healAmountsThisStep() =>
+      healAmountsBetween(prev: _prev.entities, current: _current.entities);
 
   void enqueueDeploy(String cardId, Vec2 pos) =>
       human.enqueueDeploy(cardId, pos);
