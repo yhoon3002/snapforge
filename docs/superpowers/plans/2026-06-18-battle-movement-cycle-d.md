@@ -620,7 +620,19 @@ void main() {
     expect(tower.pos, spec.pos); // 타워 안 밀림
   });
 
-  test('강 띠 내 다수 유닛 → 다리 코리도 안 유지', () {
+  test('다리 위 두 유닛 → y축으로 반경 합 이상 분리(Δy>Δx) + 코리도 유지', () {
+    final a = _u(1, const Vec2(72, 315)); // 다리(강 띠) 위 겹침
+    final b = _u(2, const Vec2(72, 325));
+    separateEntities([a, b]);
+    expect(a.pos.distanceTo(b.pos),
+        greaterThanOrEqualTo(2 * BattleConfig.unitCollisionRadius - 1e-6));
+    expect((a.pos.y - b.pos.y).abs(),
+        greaterThan((a.pos.x - b.pos.x).abs())); // y축 분리
+    expect(BattleField.nearBridgeX(a.pos.x), isTrue);
+    expect(BattleField.nearBridgeX(b.pos.x), isTrue);
+  });
+
+  test('강 띠 다수 유닛 → 다리 코리도 안 유지', () {
     final units = [for (var i = 0; i < 5; i++) _u(i + 1, Vec2(72.0 + i, 320))];
     separateEntities(units);
     for (final u in units) {
@@ -679,15 +691,35 @@ void separateEntities(List<Entity> all) {
         final delta = b.pos - a.pos;
         final dist = delta.length;
         if (dist >= uu) continue;
+        // 다리 코리도 안(둘 다 강 띠)이면 y축 분리(x는 코리도에 막힘 → 스태킹 방지)
+        final onBridge =
+            BattleField.inRiverBand(a.pos) && BattleField.inRiverBand(b.pos);
         if (dist < 1e-6) {
-          a.pos = Vec2(a.pos.x - uu / 2, a.pos.y); // 작은 id ‑x
-          b.pos = Vec2(b.pos.x + uu / 2, b.pos.y); // 큰 id +x
+          if (onBridge) {
+            final s = a.owner == Owner.me ? 1.0 : -1.0; // 작은 id 자기 편 쪽 y
+            a.pos = Vec2(a.pos.x, a.pos.y + s * uu / 2);
+            b.pos = Vec2(b.pos.x, b.pos.y - s * uu / 2);
+          } else {
+            a.pos = Vec2(a.pos.x - uu / 2, a.pos.y); // 작은 id ‑x
+            b.pos = Vec2(b.pos.x + uu / 2, b.pos.y); // 큰 id +x
+          }
           continue;
         }
         final push = (uu - dist) / 2;
-        final dir = delta.scale(1 / dist);
-        a.pos = a.pos - dir.scale(push);
-        b.pos = b.pos + dir.scale(push);
+        if (onBridge) {
+          // y 작은 쪽 ‑y, 큰 쪽 +y (다리 긴 방향으로 줄 세움)
+          if (a.pos.y <= b.pos.y) {
+            a.pos = Vec2(a.pos.x, a.pos.y - push);
+            b.pos = Vec2(b.pos.x, b.pos.y + push);
+          } else {
+            a.pos = Vec2(a.pos.x, a.pos.y + push);
+            b.pos = Vec2(b.pos.x, b.pos.y - push);
+          }
+        } else {
+          final dir = delta.scale(1 / dist);
+          a.pos = a.pos - dir.scale(push);
+          b.pos = b.pos + dir.scale(push);
+        }
       }
     }
     // 유닛–타워 (타워 고정 — 유닛만 밀림)
@@ -720,7 +752,7 @@ void separateEntities(List<Entity> all) {
 ### Step 5 — 통과 확인
 
 Run: `cd apps/mobile && flutter test test/battle/collision_test.dart`
-Expected: PASS (4 tests).
+Expected: PASS (5 tests).
 
 ### Step 6 — battle_sim에 분리 패스 연결
 
