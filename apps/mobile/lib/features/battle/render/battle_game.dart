@@ -25,6 +25,7 @@ class BattleGame extends FlameGame {
   final List<_Spark> _sparks = []; // 임팩트 스파크
   final Map<int, _Strike> _strikes = {}; // 근접 잽 모션(id별)
   final List<_DamageNumber> _damageNumbers = []; // 떠오르는 -X
+  int _lastVfxTick = -1; // VFX 스폰을 sim 틱당 1회로 게이트(렌더 프레임 중복 방지)
 
   @override
   void update(double dt) {
@@ -49,29 +50,42 @@ class BattleGame extends FlameGame {
       g.age += dt;
       return g.age >= _Ghost.fadeDuration;
     });
-    // VFX: 실제 발사 이벤트 → 구조물 투사체(유닛 strike는 F3).
-    final snap = {for (final e in controller.state.entities) e.id: e};
-    final prevSnap = {for (final e in controller.prevState.entities) e.id: e};
-    for (final ev in controller.attacksThisStep()) {
-      final atk = snap[ev.attackerId] ?? prevSnap[ev.attackerId];
-      if (atk == null) continue;
-      final tgt = snap[ev.targetId] ?? prevSnap[ev.targetId];
-      if (atk.isStructure) {
-        if (tgt != null) {
-          _projectiles.add(_Projectile(atk.pos.x, atk.pos.y, tgt.pos.x,
-              tgt.pos.y, colorForElement(atk.element)));
-        }
-      } else {
-        _strikes[ev.attackerId] = _Strike(); // 근접 잽 트리거
-        if (tgt != null) {
-          _sparks.add(_Spark(tgt.pos.x, tgt.pos.y, Colors.white)); // 근접 즉시 임팩트
+    // VFX 스폰은 **sim 틱이 실제 진행한 프레임에만**(렌더 프레임마다 advance가 불려도
+    // 틱 미진행 시 _prev/_current 동일 → 같은 발사 이벤트 중복 스폰·잽 리셋 방지). 에이징은 매 프레임.
+    final curTick = controller.state.tick;
+    if (curTick != _lastVfxTick) {
+      _lastVfxTick = curTick;
+      final snap = {for (final e in controller.state.entities) e.id: e};
+      final prevSnap = {for (final e in controller.prevState.entities) e.id: e};
+      // 실제 발사 이벤트 → 구조물 투사체 / 유닛 strike + 근접 스파크.
+      for (final ev in controller.attacksThisStep()) {
+        final atk = snap[ev.attackerId] ?? prevSnap[ev.attackerId];
+        if (atk == null) continue;
+        final tgt = snap[ev.targetId] ?? prevSnap[ev.targetId];
+        if (atk.isStructure) {
+          if (tgt != null) {
+            _projectiles.add(_Projectile(atk.pos.x, atk.pos.y, tgt.pos.x,
+                tgt.pos.y, colorForElement(atk.element)));
+          }
+        } else {
+          _strikes[ev.attackerId] = _Strike(); // 근접 잽 트리거
+          if (tgt != null) {
+            _sparks.add(_Spark(tgt.pos.x, tgt.pos.y, Colors.white)); // 근접 즉시 임팩트
+          }
         }
       }
+      // 데미지 숫자: 피격 즉시(HP바 동기) victim 위치에.
+      controller.damageAmountsThisStep().forEach((id, amt) {
+        final e = snap[id] ?? prevSnap[id];
+        if (e != null && amt >= 1) {
+          _damageNumbers.add(_DamageNumber(e.pos.x, e.pos.y, amt.round()));
+        }
+      });
     }
-    // 투사체 에이징 + 도착 시 임팩트 스파크
+    // 에이징·만료(매 프레임, 렌더 타이머).
     for (final p in _projectiles) {
       p.age += dt;
-      if (p.done) _sparks.add(_Spark(p.tx, p.ty, p.color));
+      if (p.done) _sparks.add(_Spark(p.tx, p.ty, p.color)); // 도착 임팩트
     }
     _projectiles.removeWhere((p) => p.done);
     for (final s in _sparks) {
@@ -81,13 +95,6 @@ class BattleGame extends FlameGame {
     _strikes.removeWhere((_, st) {
       st.age += dt;
       return st.age >= _Strike.duration;
-    });
-    // 데미지 숫자: 피격 즉시(HP바 동기) victim 위치에.
-    controller.damageAmountsThisStep().forEach((id, amt) {
-      final e = snap[id] ?? prevSnap[id];
-      if (e != null && amt >= 1) {
-        _damageNumbers.add(_DamageNumber(e.pos.x, e.pos.y, amt.round()));
-      }
     });
     for (final n in _damageNumbers) {
       n.age += dt;
@@ -167,7 +174,6 @@ class BattleGame extends FlameGame {
       });
     for (final e in drawn) {
       final p = positions[e.id]!;
-      // 공격 lunge: attacking이면 facing 방향으로 약간 돌출
       var lx = p.x, ly = p.y;
       // 근접 잽: 실제 발사 시 트리거된 strike만(쿨다운 사이 idle엔 정지). 약한 상시 lunge 폐기.
       final strike = _strikes[e.id];

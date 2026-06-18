@@ -75,6 +75,8 @@ List<AttackEvent> attacksBetween({
 }
 
 /// 순수: 이번 스텝 hp 하락분({victimId: delta}). HP바 동기 데미지 숫자용.
+/// current에 있는 victim만 → **치명타(이번 틱 사망=current에서 제거)는 -X 미표시**(의도:
+/// HP바 진실과 동기, 킬은 임팩트 스파크+사망 fade로 커버). 버그 아님.
 Map<int, double> damageAmountsBetween({
   required List<EntitySnapshot> prev,
   required List<EntitySnapshot> current,
