@@ -16,8 +16,6 @@ class BattleConfig {
   // 필드
   static const double fieldW = 360;
   static const double fieldH = 640;
-  static const List<double> laneX = [72, 180, 288]; // 좌/중/우
-  static const double laneSpacing = 108; // laneX[1]-laneX[0]
   static const double riverY = 320; // fieldH/2
   static const double meSpawnY = 336; // 강 바로 뒤(me 진영)
   static const double aiSpawnY = 304; // 강 바로 뒤(ai 진영)
@@ -28,7 +26,7 @@ class BattleConfig {
   static const double atkBaseSeconds = 1.2;
   static const double atkSpeedK = 40;
   static const double unitAttackRange = 22;
-  static const double aggroRadius = 80; // < laneSpacing, >= unitAttackRange
+  static const double aggroRadius = 80; // 교전 시작 거리(>= unitAttackRange)
 
   // 타워(스탯 100예산과 별개)
   static const double kingHp = 600;

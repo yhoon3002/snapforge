@@ -38,7 +38,8 @@ Entity? _structureTarget(Entity tower, List<Entity> all) {
   for (final e in all) {
     if (e.owner != enemy || !e.isAlive) continue;
     final d = tower.pos.distanceTo(e.pos);
-    if (d <= tower.range && d < bestD) {
+    if (d <= tower.range &&
+        (d < bestD || (d == bestD && e.id < best!.id))) { // 명시적 id 타이브레이크
       bestD = d;
       best = e;
     }

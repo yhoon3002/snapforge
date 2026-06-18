@@ -102,8 +102,9 @@ class BattleSim {
     final spec = specs[d.cardId];
     if (spec == null) return;
     if (getEnergy() < spec.cost) return; // 에너지 부족
-    final pos = Vec2(d.pos.x.clamp(0.0, BattleConfig.fieldW), d.pos.y);
-    if (!BattleField.inDeployZone(owner, pos)) return; // 배치구역 밖
+    final pos = Vec2(d.pos.x.clamp(0.0, BattleConfig.fieldW),
+        d.pos.y.clamp(0.0, BattleConfig.fieldH)); // 필드 범위로 클램프(x·y 대칭)
+    if (!BattleField.inDeployZone(owner, pos)) return; // 배치구역 밖(소유자 절반)
     _entities.add(
         Entity.unit(id: _nextId++, owner: owner, spec: spec, pos: pos));
     setEnergy(getEnergy() - spec.cost);

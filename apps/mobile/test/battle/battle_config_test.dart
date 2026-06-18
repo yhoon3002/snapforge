@@ -9,10 +9,8 @@ void main() {
     expect(BattleConfig.matchDurationTicks, 5400);
     expect(BattleConfig.energyMax, 10.0);
     expect(BattleConfig.handSize, 4);
-    expect(BattleConfig.laneX.length, 3);
   });
-  test('불변식: aggro 반경 < 레인 간격, aggro >= 공격 사거리', () {
-    expect(BattleConfig.aggroRadius, lessThan(BattleConfig.laneSpacing));
+  test('불변식: aggro 반경 >= 공격 사거리', () {
     expect(BattleConfig.aggroRadius,
         greaterThanOrEqualTo(BattleConfig.unitAttackRange));
   });
