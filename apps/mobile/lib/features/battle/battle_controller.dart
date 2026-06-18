@@ -83,6 +83,17 @@ class BattleController extends ChangeNotifier {
     return out;
   }
 
+  /// 직전 스텝에서 제거(사망)된 엔티티 id 집합. 렌더 사망 fade용(sim 무변경).
+  /// `_prev`에 있고 `_current`에 없는 id. damagedThisStep와 동형 —
+  /// 마지막 틱 제거만 잡힘(v1 충분).
+  Set<int> removedThisStep() {
+    final curIds = {for (final e in _current.entities) e.id};
+    return {
+      for (final e in _prev.entities)
+        if (!curIds.contains(e.id)) e.id
+    };
+  }
+
   void enqueueDeploy(String cardId, Vec2 pos) =>
       human.enqueueDeploy(cardId, pos);
 

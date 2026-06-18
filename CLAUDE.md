@@ -48,14 +48,14 @@ Flutter (`apps/mobile/lib`)
 - 덱 코스트는 레어도 파생(`deckCostForRarity`: 커먼1/레어2/에픽3/레전더리4), 예산 상한 `kDeckBudgetMax=20`, `kMaxDeckSize=8`. 카드 식별은 `OwnedCard.id`(안정 고유 키, name 아님).
 - `features/battle/sim/` — **순수 Dart 전투 시뮬 코어**(사이클 A·D). 실시간(클래시 로얄식) `BattleSim`: 결정적 틱 파이프라인(에너지→입력FIFO→이동·**분리**·교전·사망→승리), 에너지/핸드 큐(RNG-free), 시드 RNG, `Commander`/`AiCommander`/`BattleRunner`(입력 공통 → PvP는 교체). 순수(`sim/`는 flutter import 금지, 가드 테스트). **효과(ability) 미구현 — 사이클 C.**
 - 이동/배치(**사이클 D**, 레인 폐기): **CR식 자유 배치**(내 절반 임의 x, `DeployInput`=`Vec2 pos`) + **강 + 다리 2개**(통과 불가 구역, 낙하 아님) + **근접 타깃**(aggro 내 2D 최근접) + **다리 라우팅**(반대편이면 최근접 다리로 우회 후 직행, 강구간 x 하드 클램프=코너컷 금지) + **same-side 교전**(강 건너 공격 X) + **결정적 충돌·분리**(`collision.dart`: 항상 y축 분리로 드리프트 방지, 타워=장애물이나 타깃 중인 적 타워는 예외, 강 코리도 클램프). `Lane` 완전 제거(킹/타워=`isKing`). 충돌 상수는 `battle_config`(예외 추가). **WATCH(수동 검증): 타워 same-side라 강 건너 수동적일 수 있음; 개활지 측면 산개 없음(세로 줄).**
-- `features/battle/` (사이클 B 렌더+통합, D 모션) — `battle_controller.dart`(고정 30Hz timestep + prev/current 보간[스폰즉시·사망드롭] + 입력 라우팅 + `damagedThisStep`/`prevState`, ChangeNotifier), `render/battle_game.dart`(Flame 플레이스홀더: 색도형·아이콘·HP바 + **강/다리 그리기 + 공격 lunge + 피격 flash**), `render/battle_hud.dart`(에너지·핸드·타이머·크라운, 감당불가 회색), `render/battle_viewport.dart`(논리↔화면 좌표 단일 변환), `battle_screen.dart`(GameWidget+HUD+결과, 카드탭→필드 임의지점 탭 배치), `unit_adapter.dart`(**OwnedCard→UnitSpec seam**: cardId=id·cost=deckCost·effect=none), `ai_preset.dart`(mockCollection 고정 8장), `sim/human_commander.dart`(사람=Commander, 틱 스탬프). 홈 "전투 시작"→플레이 가능. 풀 2.5D는 **사이클 E**.
+- `features/battle/` (사이클 B 렌더+통합, D 모션, **E 풀 2.5D**) — `battle_controller.dart`(고정 30Hz timestep + prev/current 보간[스폰즉시·사망드롭] + 입력 라우팅 + `damagedThisStep`/`removedThisStep`/`prevState`, ChangeNotifier), `render/battle_game.dart`(**2.5D**: 깊이정렬 아이콘 빌보드 + 그림자 + HP바 + **강/다리 사다리꼴 + 공격 lunge + 피격 flash + idle bob[아이콘만,그림자 고정] + 사망 fade 고스트[`removedThisStep` 캡처, 렌더 전용]**), `render/battle_hud.dart`(에너지·핸드·타이머·크라운, 감당불가 회색), `render/battle_viewport.dart`(**사다리꼴 퍼스펙티브 좌표 단일 소스**: `logicalToScreen`/`screenToLogical` 가역[`p(t)=a·t/(1+(a−1)t)`, `a=farScale`] → 퍼스펙티브에서도 탭 배치 정합 + `scaleAt(y)` 깊이 스케일), `battle_screen.dart`(GameWidget+HUD+결과, 카드탭→필드 임의지점 탭 배치), `unit_adapter.dart`(**OwnedCard→UnitSpec seam**: cardId=id·cost=deckCost·effect=none), `ai_preset.dart`(mockCollection 고정 8장), `sim/human_commander.dart`(사람=Commander, 틱 스탬프). 홈 "전투 시작"→플레이 가능. **bob/fade는 렌더 전용 상태(sim·결정성 무관).** 카드별 생성아트는 별도 워크스트림.
 - `CardElement`/`elementMultiplier`는 `lib/data/models/card_element.dart`(순수, no flutter)로 분리, `game_models.dart`가 re-export → 기존 사용처 무수정.
 - 테스트: 덱 빌더(`deck_logic`·`deck_store`·`deck_builder_screen`) + `test/battle/*`(시뮬 골든·리플레이·순수성 가드 + 어댑터·프리셋·HumanCommander·뷰포트·컨트롤러·HUD·화면 스모크). 전체 통과.
 - 미구현 탭: 상점, 프로필. 미구현: 효과 ability(사이클 C), juice/생성아트.
 
 ## 다음 작업 (우선순위)
-1. **전투 사이클 E — 풀 2.5D 비주얼**: 퍼스펙티브 보드·빌보드 스프라이트+그림자·y깊이 정렬·idle bob·사망 fade(state 기반 절차 모션). 순수 render(시뮬·결정성 불변). 사이클 D 손맛 검증 후.
-2. **전투 사이클 C — 효과 ability**: 보호막·회복·가속·폭발 → 충전/반사/봉인/간파. `EffectId` 확장 + sim 효과 트리거(특수 비례). 입력 인터페이스·결정성 불변.
+1. **전투 사이클 C — 효과 ability**: 보호막·회복·가속·폭발 → 충전/반사/봉인/간파. `EffectId` 확장 + sim 효과 트리거(특수 비례). 입력 인터페이스·결정성 불변.
+2. **카드별 생성아트(별도 워크스트림)**: 플레이스홀더 아이콘 빌보드 → 카드별 캐릭터 스프라이트/절차 생성. 렌더 전용, sim 무관.
 3. 백엔드 **conversion/rulebook.py**(결정적, 단위 테스트 가능) → 인증 → 나머지 도메인.
 4. 상점/프로필 화면.
 > (사이클 D WATCH 후속 후보: 타워 same-side 예외(강 건너 사격)·개활지 측면 산개 — 수동 플레이 판단 후.)

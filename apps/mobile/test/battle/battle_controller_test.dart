@@ -69,6 +69,20 @@ void main() {
     expect(lerped.single.y, closeTo(10, 1e-9));
   });
 
+  test('removedThisStep: 직전 틱 제거(사망)된 엔티티 id 검출', () {
+    final c = _ctrl();
+    var sawRemoved = false;
+    for (var i = 0; i < 3000 && !sawRemoved; i++) {
+      // 주기적 배치로 교전 유발 → 결국 사망(제거) 발생
+      if (i % 90 == 0 && c.state.meHand.isNotEmpty) {
+        c.enqueueDeploy(c.state.meHand.first, const Vec2(72, 340));
+      }
+      c.advance(1 / 30);
+      if (c.removedThisStep().isNotEmpty) sawRemoved = true;
+    }
+    expect(sawRemoved, isTrue);
+  });
+
   test('damagedThisStep: 직전 틱 hp 하락 엔티티 id 집합 + prevState 노출', () {
     final c = _ctrl();
     c.enqueueDeploy(c.state.meHand.first, const Vec2(180, 340));

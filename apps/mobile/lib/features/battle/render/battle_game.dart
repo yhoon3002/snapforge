@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 
@@ -8,17 +10,41 @@ import '../sim/battle_field.dart';
 import '../sim/vec2.dart';
 import 'battle_viewport.dart';
 
-/// 플레이스홀더 전투 렌더. 색 도형 + 카드 아이콘 + HP 바.
+/// 2.5D 전투 렌더. 사다리꼴 퍼스펙티브 보드 + 그림자 깔린 아이콘 빌보드 +
+/// y 깊이 정렬. lunge/flash 유지. sim·BattleState 무변경(읽기 전용).
 class BattleGame extends FlameGame {
   final BattleController controller;
   final Map<String, OwnedCard> cardLookup; // cardId → 아이콘/원소
 
   BattleGame({required this.controller, required this.cardLookup});
 
+  // 렌더 전용 상태(결정성/sim과 무관).
+  double _elapsed = 0; // bob 위상용 누적 렌더 시간
+  final Map<int, _Ghost> _ghosts = {}; // 사망 fade 고스트(id별)
+
   @override
   void update(double dt) {
     super.update(dt);
     controller.advance(dt);
+    _elapsed += dt;
+    // 사망 fade 등록: 직전 스텝 제거된 엔티티를 prev 스냅샷으로 캡처.
+    final removed = controller.removedThisStep();
+    if (removed.isNotEmpty) {
+      final prev = {for (final e in controller.prevState.entities) e.id: e};
+      for (final id in removed) {
+        if (_ghosts.containsKey(id)) continue;
+        final e = prev[id];
+        if (e == null) continue;
+        final card = cardLookup[e.cardId];
+        final icon = card?.icon ?? (e.isKing ? Icons.castle : Icons.shield);
+        _ghosts[id] = _Ghost(
+            e.pos.x, e.pos.y, colorForElement(e.element), icon, e.isStructure);
+      }
+    }
+    _ghosts.removeWhere((_, g) {
+      g.age += dt;
+      return g.age >= _Ghost.fadeDuration;
+    });
   }
 
   @override
@@ -31,74 +57,153 @@ class BattleGame extends FlameGame {
     final vp = BattleViewport(screenSize: Size(cs.x, cs.y));
     _drawField(canvas, vp, cs.x, cs.y);
     _drawEntities(canvas, vp);
+    _drawGhosts(canvas, vp);
   }
 
   void _drawField(Canvas canvas, BattleViewport vp, double w, double h) {
-    canvas.drawRect(Rect.fromLTWH(0, 0, w, h),
-        Paint()..color = const Color(0xFF13151C));
-    final riverTop =
-        vp.logicalToScreen(const Vec2(0, BattleConfig.riverY - 12));
-    final riverBot = vp
-        .logicalToScreen(const Vec2(BattleConfig.fieldW, BattleConfig.riverY + 12));
     canvas.drawRect(
-        Rect.fromLTRB(riverTop.dx, riverTop.dy, riverBot.dx, riverBot.dy),
-        Paint()..color = const Color(0x553A6EA5));
-    final bridgePaint = Paint()..color = const Color(0xFF6B5836);
+        Rect.fromLTWH(0, 0, w, h), Paint()..color = const Color(0xFF0E1016));
+    // 보드(잔디) 사다리꼴
+    _fillQuad(canvas, const Vec2(0, 0),
+        const Vec2(BattleConfig.fieldW, BattleConfig.fieldH), vp,
+        const Color(0xFF1B2436));
+    // 강 띠(퍼스펙티브 쿼드)
+    _fillQuad(
+        canvas,
+        const Vec2(0, BattleConfig.riverY - BattleField.riverHalf),
+        const Vec2(
+            BattleConfig.fieldW, BattleConfig.riverY + BattleField.riverHalf),
+        vp,
+        const Color(0x553A6EA5));
+    // 다리 2칸
+    const bridgePaint = Color(0xFF6B5836);
     for (final bx in BattleField.bridgesX) {
-      final tl = vp.logicalToScreen(
-          Vec2(bx - BattleField.bridgeHalfWidth, BattleConfig.riverY - 14));
-      final br = vp.logicalToScreen(
-          Vec2(bx + BattleField.bridgeHalfWidth, BattleConfig.riverY + 14));
-      canvas.drawRect(Rect.fromLTRB(tl.dx, tl.dy, br.dx, br.dy), bridgePaint);
+      _fillQuad(
+          canvas,
+          Vec2(bx - BattleField.bridgeHalfWidth, BattleConfig.riverY - 16),
+          Vec2(bx + BattleField.bridgeHalfWidth, BattleConfig.riverY + 16),
+          vp,
+          bridgePaint);
     }
+  }
+
+  /// 논리 사각(좌상~우하)을 퍼스펙티브 쿼드로 채움.
+  void _fillQuad(Canvas canvas, Vec2 tl, Vec2 br, BattleViewport vp, Color c) {
+    final p0 = vp.logicalToScreen(Vec2(tl.x, tl.y));
+    final p1 = vp.logicalToScreen(Vec2(br.x, tl.y));
+    final p2 = vp.logicalToScreen(Vec2(br.x, br.y));
+    final p3 = vp.logicalToScreen(Vec2(tl.x, br.y));
+    final path = Path()
+      ..moveTo(p0.dx, p0.dy)
+      ..lineTo(p1.dx, p1.dy)
+      ..lineTo(p2.dx, p2.dy)
+      ..lineTo(p3.dx, p3.dy)
+      ..close();
+    canvas.drawPath(path, Paint()..color = c);
   }
 
   void _drawEntities(Canvas canvas, BattleViewport vp) {
     final positions = {for (final r in controller.renderEntities()) r.id: r};
     final damaged = controller.damagedThisStep();
-    for (final e in controller.state.entities) {
-      final p = positions[e.id];
-      if (p == null) continue;
+    // 보간 위치가 있는 엔티티만, 논리 y(원근 깊이) 오름차순(먼 것 먼저).
+    final drawn = controller.state.entities
+        .where((e) => positions[e.id] != null)
+        .toList()
+      // y 동률 시 id로 결정적 tiebreak — z순서 프레임간 흔들림(깜빡임) 방지.
+      ..sort((a, b) {
+        final dy = positions[a.id]!.y.compareTo(positions[b.id]!.y);
+        return dy != 0 ? dy : a.id.compareTo(b.id);
+      });
+    for (final e in drawn) {
+      final p = positions[e.id]!;
       // 공격 lunge: attacking이면 facing 방향으로 약간 돌출
       var lx = p.x, ly = p.y;
       if (e.state == 'attacking') {
         lx += e.facing.x * 4;
         ly += e.facing.y * 4;
       }
-      final center = vp.logicalToScreen(Vec2(lx, ly));
+      final ground = vp.logicalToScreen(Vec2(lx, ly));
+      final sc = vp.scaleAt(ly);
+      final r = (e.isStructure ? 26.0 : 14.0) * sc;
+      _drawShadow(canvas, ground, r); // 그림자 지면 고정(bob 안 함)
+      // idle bob: 아이콘 빌보드만 세로로 살짝(구조물 제외). 그림자와 분리.
+      final bob = e.isStructure
+          ? 0.0
+          : math.sin(_elapsed * 3.0 + e.id * 0.7) * 3.0 * sc;
+      // 빌보드: 접지점 위로 세움
+      final bill = Offset(ground.dx, ground.dy - r * 1.6 - bob);
       // 피격 flash: 직전 스텝 피해 입은 엔티티는 흰색 틴트
       final color =
           damaged.contains(e.id) ? Colors.white : colorForElement(e.element);
-      final r = vp.lengthToScreen(e.isStructure ? 26 : 14);
-      if (e.isStructure) {
-        canvas.drawRect(
-            Rect.fromCenter(center: center, width: r * 2, height: r * 2),
-            Paint()..color = color.withValues(alpha: 0.85));
-      } else {
-        canvas.drawCircle(
-            center, r, Paint()..color = color.withValues(alpha: 0.9));
-      }
-      canvas.drawCircle(
-          center,
-          r,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
-            ..color = e.owner == Owner.me
-                ? const Color(0xFFEF9F27)
-                : const Color(0xFFD85A30));
+      _drawBillboard(canvas, bill, r, color, e.isStructure, e.owner);
       final card = cardLookup[e.cardId];
       final icon = card?.icon ?? (e.isKing ? Icons.castle : Icons.shield);
-      _drawIcon(canvas, icon, center, r, Colors.white);
-      final hpFrac =
-          (e.maxHp <= 0 ? 0.0 : (e.hp / e.maxHp)).clamp(0.0, 1.0);
-      final barTop = center.dy - r - 6;
-      canvas.drawRect(Rect.fromLTWH(center.dx - r, barTop, r * 2, 3),
-          Paint()..color = Colors.black54);
-      canvas.drawRect(
-          Rect.fromLTWH(center.dx - r, barTop, r * 2 * hpFrac, 3),
-          Paint()..color = const Color(0xFF1D9E75));
+      _drawIcon(canvas, icon, bill, r, Colors.white);
+      _drawHpBar(canvas, bill, r, e.hp, e.maxHp);
     }
+  }
+
+  void _drawShadow(Canvas canvas, Offset ground, double r,
+      {double alpha = 0.3}) {
+    canvas.drawOval(
+        Rect.fromCenter(center: ground, width: r * 2.0, height: r * 0.8),
+        Paint()..color = Colors.black.withValues(alpha: alpha));
+  }
+
+  /// 사망 fade 고스트: 직전 위치에서 짧게 페이드아웃(팝 아웃 방지). 렌더 전용.
+  void _drawGhosts(Canvas canvas, BattleViewport vp) {
+    for (final g in _ghosts.values) {
+      final ground = vp.logicalToScreen(Vec2(g.x, g.y));
+      final sc = vp.scaleAt(g.y);
+      final r = (g.isStructure ? 26.0 : 14.0) * sc;
+      final a = (1 - g.age / _Ghost.fadeDuration).clamp(0.0, 1.0);
+      _drawShadow(canvas, ground, r, alpha: 0.3 * a);
+      final c = Offset(ground.dx, ground.dy - r * 1.6);
+      final paint = Paint()..color = g.color.withValues(alpha: 0.6 * a);
+      // 살아있는 빌보드와 같은 모양으로 페이드(구조물=RRect, 유닛=원) — 모양 튐 방지.
+      if (g.isStructure) {
+        canvas.drawRRect(
+            RRect.fromRectAndRadius(
+                Rect.fromCenter(center: c, width: r * 2, height: r * 2.4),
+                Radius.circular(r * 0.3)),
+            paint);
+      } else {
+        canvas.drawCircle(c, r, paint);
+      }
+      _drawIcon(canvas, g.icon, c, r, Colors.white.withValues(alpha: a));
+    }
+  }
+
+  void _drawBillboard(Canvas canvas, Offset c, double r, Color color,
+      bool isStructure, Owner owner) {
+    if (isStructure) {
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromCenter(center: c, width: r * 2, height: r * 2.4),
+              Radius.circular(r * 0.3)),
+          Paint()..color = color.withValues(alpha: 0.9));
+    } else {
+      canvas.drawCircle(c, r, Paint()..color = color.withValues(alpha: 0.92));
+    }
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = owner == Owner.me
+              ? const Color(0xFFEF9F27)
+              : const Color(0xFFD85A30));
+  }
+
+  void _drawHpBar(
+      Canvas canvas, Offset c, double r, double hp, double maxHp) {
+    final hpFrac = (maxHp <= 0 ? 0.0 : (hp / maxHp)).clamp(0.0, 1.0);
+    final top = c.dy - r - 6;
+    canvas.drawRect(Rect.fromLTWH(c.dx - r, top, r * 2, 3),
+        Paint()..color = Colors.black54);
+    canvas.drawRect(Rect.fromLTWH(c.dx - r, top, r * 2 * hpFrac, 3),
+        Paint()..color = const Color(0xFF1D9E75));
   }
 
   void _drawIcon(Canvas canvas, IconData icon, Offset center, double size,
@@ -117,4 +222,18 @@ class BattleGame extends FlameGame {
     )..layout();
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
   }
+}
+
+/// 사망 fade 고스트 상태(렌더 전용). 사망 시점의 위치·외형을 캡처해 페이드.
+class _Ghost {
+  static const double fadeDuration = 0.45; // 초
+
+  final double x;
+  final double y;
+  final Color color;
+  final IconData icon;
+  final bool isStructure;
+  double age = 0;
+
+  _Ghost(this.x, this.y, this.color, this.icon, this.isStructure);
 }
