@@ -70,6 +70,19 @@ class BattleController extends ChangeNotifier {
   double get alpha => (_acc / _tickDuration).clamp(0, 1);
   BattleResult? get result => _current.result;
 
+  BattleState get prevState => _prev;
+
+  /// 직전 스텝에서 hp가 감소한(피격) 엔티티 id 집합. 렌더 flash용(sim 무변경).
+  Set<int> damagedThisStep() {
+    final prevHp = {for (final e in _prev.entities) e.id: e.hp};
+    final out = <int>{};
+    for (final e in _current.entities) {
+      final ph = prevHp[e.id];
+      if (ph != null && e.hp < ph) out.add(e.id);
+    }
+    return out;
+  }
+
   void enqueueDeploy(String cardId, Vec2 pos) =>
       human.enqueueDeploy(cardId, pos);
 

@@ -68,4 +68,17 @@ void main() {
     expect(lerped.single.x, closeTo(5, 1e-9));
     expect(lerped.single.y, closeTo(10, 1e-9));
   });
+
+  test('damagedThisStep: 직전 틱 hp 하락 엔티티 id 집합 + prevState 노출', () {
+    final c = _ctrl();
+    c.enqueueDeploy(c.state.meHand.first, const Vec2(180, 340));
+    c.advance(1 / 30);
+    expect(c.prevState, isNotNull);
+    var sawDamage = false;
+    for (var i = 0; i < 400; i++) {
+      c.advance(1 / 30);
+      if (c.damagedThisStep().isNotEmpty) sawDamage = true;
+    }
+    expect(sawDamage, isTrue);
+  });
 }
