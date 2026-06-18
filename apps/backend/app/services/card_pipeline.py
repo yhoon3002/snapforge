@@ -1,0 +1,24 @@
+"""촬영→카드 오케스트레이션. ①: 스프라이트=입력 사진 다운스케일 echo. ②: fal로 swap."""
+import base64
+import io
+
+from PIL import Image
+
+from app.integrations.claude_card import draft_card_from_photo
+from app.services.card_normalize import normalize_card
+
+
+def _stub_sprite_base64(photo_bytes: bytes) -> str:
+    """① 단계: 입력 사진을 512px PNG로 다운스케일해 base64. (②에서 fal 생성물로 교체)"""
+    img = Image.open(io.BytesIO(photo_bytes)).convert("RGBA")
+    img.thumbnail((512, 512))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return base64.standard_b64encode(buf.getvalue()).decode()
+
+
+async def generate_card(photo_bytes: bytes, media_type: str) -> dict:
+    draft = await draft_card_from_photo(photo_bytes, media_type)
+    card = normalize_card(draft)
+    card["spriteBase64"] = _stub_sprite_base64(photo_bytes)  # ②: await characterize(...)
+    return card
