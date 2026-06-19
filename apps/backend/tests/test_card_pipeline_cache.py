@@ -61,7 +61,14 @@ class _RepoFacade:
         from app.services.canonical_repo import card_to_values
         return card_to_values(*a, **k)
     def item_to_card(self, item):
-        return item.v if isinstance(item.v, dict) else _RECOG
+        v = item.v
+        if not isinstance(v, dict) or "canonical_name" not in v:
+            return _RECOG
+        return {"name": v["canonical_name"], "element": v["element_type"].value,
+                "attack": v["base_attack"], "health": v["base_health"],
+                "speed": v["base_speed"], "special": v["base_special"],
+                "effect": v["effect_key"], "rarity": v["rarity"].value,
+                "spriteBase64": v["sprite_base64"]}
 
 
 async def test_recognize_miss_no_insert(monkeypatch):
@@ -70,6 +77,13 @@ async def test_recognize_miss_no_insert(monkeypatch):
     assert out["status"] == "miss"
     assert out["canonicalKey"] == "banana"
     assert repo.upserted == []
+
+
+async def test_recognize_hit_returns_cached(monkeypatch):
+    repo = _patch(monkeypatch, hit_key="banana")
+    out = await cp.recognize(None, b"p", "image/jpeg")
+    assert out["status"] == "hit"
+    assert out["canonicalKey"] == "banana"
 
 
 async def test_generate_art_valid_caches_not_degraded(monkeypatch):

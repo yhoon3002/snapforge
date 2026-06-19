@@ -57,5 +57,6 @@ async def generate_art(session, photo_bytes: bytes, recognition: dict, *,
         vals = repo.card_to_values(
             card, key=key,
             source_b64=base64.standard_b64encode(jpeg).decode(), degraded=degraded)
-        await repo.upsert(session, values=vals, force=force)
+        item = await repo.upsert(session, values=vals, force=force)
+        return {"card": repo.item_to_card(item)}  # 동시성: 승자(persisted) 카드 반환
     return {"card": card}
