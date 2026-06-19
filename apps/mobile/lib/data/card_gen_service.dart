@@ -65,19 +65,43 @@ OwnedCard ownedCardFromResponse(Map<String, dynamic> j, {required String id}) {
   );
 }
 
-/// 사진 bytes → 백엔드 → OwnedCard. 블로킹(긴 타임아웃).
-Future<OwnedCard> generateCardFromPhoto(Uint8List photoBytes,
-    {String filename = 'photo.jpg'}) async {
-  final uri = Uri.parse('$kBackendBaseUrl/api/v1/cards/generate-from-photo');
-  final req = http.MultipartRequest('POST', uri)
-    ..files.add(
-        http.MultipartFile.fromBytes('photo', photoBytes, filename: filename));
-  final streamed = await req.send().timeout(const Duration(seconds: 90));
-  final resp = await http.Response.fromStream(streamed);
-  if (resp.statusCode != 200) {
-    throw Exception('카드 생성 실패(${resp.statusCode}): ${resp.body}');
-  }
-  final j = jsonDecode(resp.body) as Map<String, dynamic>;
+class RecognitionResult {
+  final String status; // hit | miss
+  final OwnedCard card; // miss면 artBytes=null
+  final String canonicalKey;
+  final Map<String, dynamic> raw; // generate-art 핸드오프용
+  RecognitionResult(this.status, this.card, this.canonicalKey, this.raw);
+}
+
+RecognitionResult parseRecognize(Map<String, dynamic> j) {
+  final card = j['card'] as Map<String, dynamic>;
   final id = 'gen-${DateTime.now().microsecondsSinceEpoch}';
-  return ownedCardFromResponse(j, id: id);
+  return RecognitionResult(
+    j['status'] as String,
+    ownedCardFromResponse(card, id: id),
+    j['canonicalKey'] as String? ?? '',
+    {...card, 'canonicalKey': j['canonicalKey']},
+  );
+}
+
+Future<RecognitionResult> recognizePhoto(Uint8List bytes) async {
+  final req = http.MultipartRequest(
+      'POST', Uri.parse('$kBackendBaseUrl/api/v1/cards/recognize'))
+    ..files.add(http.MultipartFile.fromBytes('photo', bytes, filename: 'p.jpg'));
+  final resp = await http.Response.fromStream(
+      await req.send().timeout(const Duration(seconds: 30)));
+  if (resp.statusCode != 200) throw Exception('인식 실패(${resp.statusCode})');
+  return parseRecognize(jsonDecode(resp.body) as Map<String, dynamic>);
+}
+
+Future<OwnedCard> generateArt(Uint8List bytes, RecognitionResult r) async {
+  final req = http.MultipartRequest(
+      'POST', Uri.parse('$kBackendBaseUrl/api/v1/cards/generate-art'))
+    ..files.add(http.MultipartFile.fromBytes('photo', bytes, filename: 'p.jpg'))
+    ..fields['recognition'] = jsonEncode(r.raw);
+  final resp = await http.Response.fromStream(
+      await req.send().timeout(const Duration(seconds: 120)));
+  if (resp.statusCode != 200) throw Exception('생성 실패(${resp.statusCode})');
+  final j = jsonDecode(resp.body) as Map<String, dynamic>;
+  return ownedCardFromResponse(j, id: r.card.id);
 }

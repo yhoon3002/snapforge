@@ -10,6 +10,8 @@ import '../../data/models/game_models.dart';
 import 'card_reveal_screen.dart';
 import 'frame_capture.dart';
 
+enum _Phase { idle, recognizing, generating }
+
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({super.key});
 
@@ -21,7 +23,12 @@ class _CaptureScreenState extends State<CaptureScreen>
     with WidgetsBindingObserver {
   CameraController? _controller;
   bool _noCamera = false;
-  bool _busy = false;
+
+  Uint8List? _captured; // null = live camera; non-null = frame preview
+  _Phase _phase = _Phase.idle;
+  String? _recogLabel; // shown during generating phase
+
+  bool get _busy => _phase != _Phase.idle;
 
   @override
   void initState() {
@@ -71,34 +78,23 @@ class _CaptureScreenState extends State<CaptureScreen>
     super.dispose();
   }
 
+  // ── Shutter: grab frame → show preview (no backend call yet) ─────────────
   Future<void> _capture() async {
     final c = _controller;
-    if (c == null || !c.value.isInitialized || _busy) {
-      if (_noCamera) {
-        _showError('카메라가 필요해요 — 실기기에서 촬영해 주세요');
-      }
+    if (_busy || _captured != null) return;
+    if (c == null || !c.value.isInitialized) {
+      if (_noCamera) _showError('카메라가 필요해요 — 실기기에서 촬영해 주세요');
       return;
     }
-    setState(() => _busy = true); // 셔터 스피너 = "제작 중…"
     try {
-      final bytes = await _grabFrameJpeg(c); // 무음(스트림 프레임)
-      final owned = await generateCardFromPhoto(bytes);
-      if (!mounted) return;
-      Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => CardRevealScreen(
-          card: _revealedFromOwned(owned),
-          generated: owned,
-        ),
-      ));
+      final bytes = await _grabFrameJpeg(c);
+      setState(() => _captured = bytes);
     } catch (e) {
       _showError('$e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// 무음 캡처: 프리뷰 스트림에서 현재 프레임 1장을 잡아 JPEG로. takePicture 셔터음 회피.
-  /// 첫 프레임 5초 타임아웃 + finally로 항상 스트림 정지(무한 대기·스트림 누수 방지).
+  // ── Silent frame capture helper (keep exactly as before) ─────────────────
   Future<Uint8List> _grabFrameJpeg(CameraController c) async {
     final completer = Completer<CameraImage>();
     await c.startImageStream((image) {
@@ -109,8 +105,46 @@ class _CaptureScreenState extends State<CaptureScreen>
           await completer.future.timeout(const Duration(seconds: 5));
       return await cameraFrameToJpeg(frame);
     } finally {
-      await c.stopImageStream(); // 타임아웃·변환 예외 포함 어떤 경로에서도 정지
+      await c.stopImageStream();
     }
+  }
+
+  // ── Two-call flow ─────────────────────────────────────────────────────────
+  Future<void> _recognizeAndProceed(Uint8List bytes) async {
+    setState(() => _phase = _Phase.recognizing);
+    try {
+      final r = await recognizePhoto(bytes);
+      if (!mounted) return;
+      if (r.status == 'hit') {
+        _openReveal(r.card);
+      } else {
+        setState(() {
+          _phase = _Phase.generating;
+          _recogLabel =
+              '${r.card.name} 인식! 공격 ${r.card.attack} · 체력 ${r.card.health}';
+        });
+        final owned = await generateArt(bytes, r);
+        if (!mounted) return;
+        _openReveal(owned);
+      }
+    } catch (e) {
+      _showError('$e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _phase = _Phase.idle;
+          _captured = null;
+          _recogLabel = null;
+        });
+      }
+    }
+  }
+
+  void _openReveal(OwnedCard owned) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CardRevealScreen(
+          card: _revealedFromOwned(owned), generated: owned),
+    ));
   }
 
   void _showError(String msg) {
@@ -131,6 +165,7 @@ class _CaptureScreenState extends State<CaptureScreen>
         special: o.special,
       );
 
+  // ── Build ─────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -139,25 +174,147 @@ class _CaptureScreenState extends State<CaptureScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
+          // Background: live camera or fallback
           if (controller != null && controller.value.isInitialized)
             _CameraView(controller: controller)
           else
             _FallbackView(noCamera: _noCamera),
+
+          // Anti-cheat banner (always visible)
           SafeArea(
             child: Align(
                 alignment: Alignment.topCenter,
                 child: const _AntiCheatBanner()),
           ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 32),
-                child: _ShutterButton(busy: _busy, onTap: _capture),
+
+          // Frame preview overlay (idle + captured)
+          if (_captured != null && _phase == _Phase.idle)
+            _PreviewOverlay(
+              bytes: _captured!,
+              onRetake: () => setState(() => _captured = null),
+              onConfirm: () => _recognizeAndProceed(_captured!),
+            ),
+
+          // Processing overlay (recognizing or generating)
+          if (_phase != _Phase.idle)
+            _ProcessingOverlay(
+              phase: _phase,
+              recogLabel: _recogLabel,
+            ),
+
+          // Shutter button (only when live camera, idle, no preview)
+          if (_captured == null && _phase == _Phase.idle)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 32),
+                  child: _ShutterButton(busy: false, onTap: _capture),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Private widgets ────────────────────────────────────────────────────────
+
+class _PreviewOverlay extends StatelessWidget {
+  final Uint8List bytes;
+  final VoidCallback onRetake;
+  final VoidCallback onConfirm;
+  const _PreviewOverlay(
+      {required this.bytes,
+      required this.onRetake,
+      required this.onConfirm});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.memory(bytes, fit: BoxFit.cover),
+        // Dim overlay for legibility
+        Container(color: Colors.black.withValues(alpha: 0.35)),
+        SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 40, left: 32, right: 32),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: onRetake,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white54),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        textStyle: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                      child: const Text('재촬영'),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: onConfirm,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: const Color(0xFF412402),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        textStyle: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                      child: const Text('이걸로'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ProcessingOverlay extends StatelessWidget {
+  final _Phase phase;
+  final String? recogLabel;
+  const _ProcessingOverlay({required this.phase, this.recogLabel});
+
+  @override
+  Widget build(BuildContext context) {
+    final label =
+        phase == _Phase.recognizing ? '인식 중…' : (recogLabel ?? '생성 중…');
+    final sublabel = phase == _Phase.generating ? '생성 중…' : null;
+    return Container(
+      color: Colors.black.withValues(alpha: 0.72),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(color: Colors.white),
+            const SizedBox(height: 20),
+            Text(label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600)),
+            if (sublabel != null) ...[
+              const SizedBox(height: 6),
+              Text(sublabel,
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.65),
+                      fontSize: 13)),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -175,7 +332,7 @@ class _CameraView extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.cover,
         child: SizedBox(
-          width: size.height, // 세로 화면이라 가로/세로 교체
+          width: size.height, // portrait: swap w/h
           height: size.width,
           child: CameraPreview(controller),
         ),
