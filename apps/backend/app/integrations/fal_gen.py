@@ -8,14 +8,17 @@ import httpx
 # (직전엔 fal-ai/flux/dev/image-to-image였으나 FLUX dev는 negative_prompt 미지원이라 교체.
 #  FLUX로 되돌리려면 아래 모델만 바꾸면 됨 — 단 그땐 NEGATIVE_PROMPT는 무시됨.)
 IMG2IMG_MODEL = "fal-ai/fast-sdxl/image-to-image"
-IMG2IMG_STRENGTH = 0.7  # 높을수록 원본에서 더 멀어짐(더 변형). 0~1. fal 파라미터명 = "strength".
+IMG2IMG_STRENGTH = 0.82  # 높을수록 원본에서 더 멀어짐(더 변형). 0~1. fal 파라미터명 = "strength".
 STYLE_PROMPT = (
-    "fantasy RPG character, painterly fantasy game art, magical aura, "
-    "ornate details, vibrant, dramatic lighting, stylized concept art"
+    "epic fantasy RPG creature, anthropomorphic fantasy character, "
+    "highly detailed painterly fantasy concept art, glowing magical aura, "
+    "ornate mystical runes and details, dramatic cinematic lighting, "
+    "vibrant saturated colors, fantasy trading card game art, "
+    "centered full body, plain background"
 )
 NEGATIVE_PROMPT = (
-    "photo, photorealistic, realistic, 3d render, blurry, text, watermark, "
-    "multiple objects"
+    "photo, photograph, photorealistic, realistic, 3d render, dull, flat, "
+    "blurry, text, watermark, multiple objects, cluttered background"
 )
 # ──────────────────────────────────────────────────────────────────
 

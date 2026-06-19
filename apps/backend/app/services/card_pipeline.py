@@ -10,6 +10,7 @@ from app.services import canonical_repo as repo
 from app.services.canonical_key import canonical_slug
 from app.services.card_normalize import normalize_card
 from app.services.image_normalize import normalize_to_jpeg
+from app.services.object_isolate import crop_to_main_object, keep_largest_in_sprite
 from app.services.sprite_validate import validate_sprite
 
 _RECOG_KEYS = ("name", "element", "attack", "health", "speed", "special",
@@ -36,14 +37,20 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
 
 
 async def _sprite_with_fallback(jpeg: bytes) -> tuple[str, bool, bool]:
-    """fal+rembg → (sprite_base64, degraded, cacheable). 검증 사다리."""
-    fal_img = await characterize(jpeg, "image/jpeg")
-    rembg = await remove_background(fal_img)
-    if validate_sprite(rembg, require_alpha=True):
-        return base64.standard_b64encode(rembg).decode(), False, True
+    """메인 물체 격리 + fal+rembg → (sprite_base64, degraded, cacheable). 검증 사다리.
+
+    격리: fal *전* rembg 마스크로 메인 물체 크롭 → fal *후* keep-largest로 잔여 떨굼.
+    """
+    mask = await remove_background(jpeg)            # 메인 물체 마스크(원본)
+    cropped = crop_to_main_object(jpeg, mask)       # fal 전 크롭(격리)
+    fal_img = await characterize(cropped, "image/jpeg")
+    sprite = await remove_background(fal_img)
+    sprite = keep_largest_in_sprite(sprite)         # 잔여 물체 떨굼(안전망)
+    if validate_sprite(sprite, require_alpha=True):
+        return base64.standard_b64encode(sprite).decode(), False, True
     if validate_sprite(fal_img, require_alpha=False):
         return base64.standard_b64encode(fal_img).decode(), True, True
-    return base64.standard_b64encode(jpeg).decode(), True, False
+    return base64.standard_b64encode(cropped).decode(), True, False
 
 
 async def generate_art(session, photo_bytes: bytes, recognition: dict, *,
