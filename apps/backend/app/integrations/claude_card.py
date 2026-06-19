@@ -9,14 +9,20 @@ from app.core.config import settings
 _PROMPT = (
     "이 사진 속 물체를 1:1 카드 배틀러의 카드로 변환해라. "
     "반드시 JSON만 출력(설명 금지). 스키마:\n"
-    '{"name": "한국어 카드 이름", '
+    '{"name": "물체를 판타지 게임 카드답게 재해석한 멋지고 짧은 한국어 표시명. '
+    "직역 금지(예: \\\"컵 달린 보온병\\\" 같은 설명조 X). evocative하되 물체 단서를 "
+    "남겨 무엇인지 알아보게 하라(예: 보온병→\\\"온기를 머금은 성배\\\", "
+    "가위→\\\"쌍날의 재단사\\\", 머그컵→\\\"새벽의 잔\\\"). 문장이 아닌 이름체\", "
     '"element": "metal|organic|liquid|electronic|mineral", '
     '"attack": int, "health": int, "speed": int, "special": int, '
     '"effect": "explode|healAura|shield|none", '
     '"canonical_key": "lowercase english singular common noun for the object '
     'category, underscores, no brand/adjective/plural (e.g. banana, coffee_mug)"}\n'
     "스탯 4축은 합 100 근처로(서버가 재정규화). 물체의 의미에 맞는 원소·효과. "
-    "effect는 반드시 네 값 중 하나."
+    "effect는 반드시 네 값 중 하나. "
+    "중요: name은 판타지 표시명(물체마다 멋지게), canonical_key는 판타지 금지·"
+    "언어무관 직역 슬러그다. 같은 물체는 항상 같은 canonical_key여야 하니(캐시 키) "
+    "key에는 절대 판타지/형용사를 넣지 마라."
 )
 
 # 파싱 실패 시 안전 기본 카드(정규화가 유효 카드로 만듦).

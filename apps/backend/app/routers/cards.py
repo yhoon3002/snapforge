@@ -24,9 +24,11 @@ async def recognize_endpoint(photo: UploadFile = File(...), force: bool = False,
     except Exception:
         logger.exception("recognize failed")
         raise HTTPException(status_code=502, detail="recognition failed") from None
+    card = out.get("card")
     return RecognizeResponse(status=out["status"],
-                             card=CardPayload(**out["card"]),
-                             canonicalKey=out["canonicalKey"])
+                             card=CardPayload(**card) if card else None,
+                             canonicalKey=out.get("canonicalKey", ""),
+                             message=out.get("message"))
 
 
 @router.post("/generate-art", response_model=CardPayload)

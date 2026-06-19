@@ -6,13 +6,12 @@ import 'package:http/http.dart' as http;
 
 import 'models/game_models.dart';
 
-/// 백엔드 베이스 URL. 기본=로컬, 런타임 지정:
+/// 백엔드 베이스 URL. 기본=로컬, 실기기/터널은 런타임 주입(하드코딩 금지):
 ///   flutter run --dart-define=BACKEND_URL=http://192.168.0.5:8000
-///   (실기기=맥 LAN IP, 또는 cloudflared 터널 URL 등 일회성 값은 여기로)
+///   flutter run --dart-define=BACKEND_URL=https://<cloudflared>.trycloudflare.com
 const String kBackendBaseUrl = String.fromEnvironment(
   'BACKEND_URL',
-  // defaultValue: 'http://localhost:8000',
-  defaultValue: 'https://midi-strikes-ellen-poultry.trycloudflare.com',
+  defaultValue: 'http://localhost:8000',
 );
 
 const _elementByName = {
@@ -68,19 +67,28 @@ OwnedCard ownedCardFromResponse(Map<String, dynamic> j, {required String id}) {
 }
 
 class RecognitionResult {
-  final String status; // hit | miss
-  final OwnedCard card; // miss면 artBytes=null
+  final String status; // hit | miss | retake
+  final OwnedCard? card; // retake면 null (hit/miss는 non-null)
   final String canonicalKey;
   final Map<String, dynamic> raw; // generate-art 핸드오프용
-  RecognitionResult(this.status, this.card, this.canonicalKey, this.raw);
+  final String? message; // retake 안내문
+  RecognitionResult(this.status, this.card, this.canonicalKey, this.raw,
+      {this.message});
 }
 
 RecognitionResult parseRecognize(Map<String, dynamic> j) {
-  final card = j['card'] as Map<String, dynamic>;
+  final status = j['status'] as String? ?? 'retake';
+  final card = j['card'] as Map<String, dynamic>?;
+  // 카드 없는 응답(retake, 또는 미래 error/nsfw 등)은 전부 retake로 안전 처리 →
+  // capture_screen이 r.card!를 만지지 않고 라이브 복귀+안내한다.
+  if (status == 'retake' || card == null) {
+    return RecognitionResult('retake', null, '', const {},
+        message: j['message'] as String? ?? '물체가 안 잡혔어요 — 다시 찍어주세요');
+  }
   final id = 'gen-${DateTime.now().microsecondsSinceEpoch}';
   final key = j['canonicalKey'] as String? ?? '';
   return RecognitionResult(
-    j['status'] as String,
+    status,
     ownedCardFromResponse(card, id: id),
     key,
     {...card, 'canonicalKey': key}, // 빈문자 폴백 유지(null→백엔드 'none' 슬러그 오염 방지)
@@ -107,5 +115,6 @@ Future<OwnedCard> generateArt(Uint8List bytes, RecognitionResult r) async {
       await req.send().timeout(const Duration(seconds: 120)));
   if (resp.statusCode != 200) throw Exception('생성 실패(${resp.statusCode})');
   final j = jsonDecode(resp.body) as Map<String, dynamic>;
-  return ownedCardFromResponse(j, id: r.card.id);
+  return ownedCardFromResponse(j,
+      id: r.card!.id); // miss 경로에서만 호출 → card non-null
 }

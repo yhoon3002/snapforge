@@ -116,13 +116,17 @@ class _CaptureScreenState extends State<CaptureScreen>
     try {
       final r = await recognizePhoto(bytes);
       if (!mounted) return;
-      if (r.status == 'hit') {
-        _openReveal(r.card);
+      if (r.status == 'retake') {
+        // 물체가 안 잡힘 — 라이브로 복귀(finally가 _captured 초기화) + 안내.
+        _showError(r.message ?? '물체가 안 잡혔어요 — 조준 박스 안에 두고 다시 찍어주세요');
+      } else if (r.status == 'hit') {
+        _openReveal(r.card!);
       } else {
+        final card = r.card!;
         setState(() {
           _phase = _Phase.generating;
           _recogLabel =
-              '${r.card.name} 인식! 공격 ${r.card.attack} · 체력 ${r.card.health}';
+              '${card.name} 인식! 공격 ${card.attack} · 체력 ${card.health}';
         });
         final owned = await generateArt(bytes, r);
         if (!mounted) return;
@@ -187,6 +191,13 @@ class _CaptureScreenState extends State<CaptureScreen>
                 alignment: Alignment.topCenter,
                 child: const _AntiCheatBanner()),
           ),
+
+          // Aim reticle (only on live camera, idle, no preview)
+          if (controller != null &&
+              controller.value.isInitialized &&
+              _captured == null &&
+              _phase == _Phase.idle)
+            const _ReticleOverlay(),
 
           // Frame preview overlay (idle + captured)
           if (_captured != null && _phase == _Phase.idle)
@@ -279,6 +290,46 @@ class _PreviewOverlay extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ReticleOverlay extends StatelessWidget {
+  const _ReticleOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    final side = MediaQuery.of(context).size.width * 0.72;
+    return IgnorePointer(
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: side,
+              height: side,
+              decoration: BoxDecoration(
+                border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.9), width: 2.5),
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Text('이 안에 물체를 두세요',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
