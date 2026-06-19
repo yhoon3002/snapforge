@@ -6,21 +6,32 @@ import 'package:http/http.dart' as http;
 
 import 'models/game_models.dart';
 
-/// 백엔드 베이스 URL. 시뮬레이터=localhost, 실기기=맥 LAN IP로 교체.
-const String kBackendBaseUrl = 'http://localhost:8000';
+/// 백엔드 베이스 URL. 기본=로컬, 런타임 지정:
+///   flutter run --dart-define=BACKEND_URL=http://192.168.0.5:8000
+///   (실기기=맥 LAN IP, 또는 cloudflared 터널 URL 등 일회성 값은 여기로)
+const String kBackendBaseUrl = String.fromEnvironment(
+  'BACKEND_URL',
+  defaultValue: 'http://localhost:8000',
+);
 
 const _elementByName = {
-  'metal': CardElement.metal, 'organic': CardElement.organic,
-  'liquid': CardElement.liquid, 'electronic': CardElement.electronic,
+  'metal': CardElement.metal,
+  'organic': CardElement.organic,
+  'liquid': CardElement.liquid,
+  'electronic': CardElement.electronic,
   'mineral': CardElement.mineral,
 };
 const _effectByName = {
-  'explode': EffectId.explode, 'healAura': EffectId.healAura,
-  'shield': EffectId.shield, 'none': EffectId.none,
+  'explode': EffectId.explode,
+  'healAura': EffectId.healAura,
+  'shield': EffectId.shield,
+  'none': EffectId.none,
 };
 const _rarityByName = {
-  'common': CardRarity.common, 'rare': CardRarity.rare,
-  'epic': CardRarity.epic, 'legendary': CardRarity.legendary,
+  'common': CardRarity.common,
+  'rare': CardRarity.rare,
+  'epic': CardRarity.epic,
+  'legendary': CardRarity.legendary,
 };
 const _effectLabel = {
   EffectId.explode: ('폭발', '파괴 시 주변 적에게 폭발 피해'),
@@ -56,8 +67,8 @@ Future<OwnedCard> generateCardFromPhoto(Uint8List photoBytes,
     {String filename = 'photo.jpg'}) async {
   final uri = Uri.parse('$kBackendBaseUrl/api/v1/cards/generate-from-photo');
   final req = http.MultipartRequest('POST', uri)
-    ..files.add(http.MultipartFile.fromBytes('photo', photoBytes,
-        filename: filename));
+    ..files.add(
+        http.MultipartFile.fromBytes('photo', photoBytes, filename: filename));
   final streamed = await req.send().timeout(const Duration(seconds: 90));
   final resp = await http.Response.fromStream(streamed);
   if (resp.statusCode != 200) {

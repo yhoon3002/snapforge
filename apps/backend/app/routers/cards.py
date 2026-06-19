@@ -16,7 +16,9 @@ async def generate_from_photo(photo: UploadFile = File(...)) -> GeneratedCardRes
         raise HTTPException(status_code=400, detail="빈 이미지")
     try:
         card = await generate_card(photo_bytes, photo.content_type or "image/jpeg")
-    except Exception as e:  # Claude/fal/파싱 실패
-        logger.exception("card gen failed")  # 터미널에 전체 트레이스백
-        raise HTTPException(status_code=502, detail=f"card gen failed: {e}") from e
+    except Exception:  # Claude/fal/파싱 실패
+        logger.exception("card generation failed")  # 원인은 서버 로그(트레이스백)에만
+        raise HTTPException(
+            status_code=502, detail="card generation failed"
+        ) from None
     return GeneratedCardResponse(**card)

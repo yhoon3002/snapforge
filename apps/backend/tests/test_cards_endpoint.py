@@ -30,7 +30,7 @@ def test_empty_photo_400(client):
     assert resp.status_code == 400
 
 
-def test_upstream_failure_502_with_cause(monkeypatch):
+def test_upstream_failure_502_generic_detail(monkeypatch):
     async def boom(photo_bytes, media_type):
         raise RuntimeError("claude down")
     monkeypatch.setattr(cards_mod, "generate_card", boom)
@@ -38,4 +38,6 @@ def test_upstream_failure_502_with_cause(monkeypatch):
         "/api/v1/cards/generate-from-photo",
         files={"photo": ("p.jpg", b"\xff\xd8x", "image/jpeg")})
     assert resp.status_code == 502
-    assert "claude down" in resp.json()["detail"]  # 원인이 본문에 보임
+    # 본문에 raw 예외/업스트림 메시지 미노출(원인은 서버 로그에만)
+    assert "claude down" not in resp.json()["detail"]
+    assert resp.json()["detail"] == "card generation failed"
