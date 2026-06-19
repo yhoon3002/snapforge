@@ -11,7 +11,8 @@ import 'models/game_models.dart';
 ///   (실기기=맥 LAN IP, 또는 cloudflared 터널 URL 등 일회성 값은 여기로)
 const String kBackendBaseUrl = String.fromEnvironment(
   'BACKEND_URL',
-  defaultValue: 'http://localhost:8000',
+  // defaultValue: 'http://localhost:8000',
+  defaultValue: 'https://midi-strikes-ellen-poultry.trycloudflare.com',
 );
 
 const _elementByName = {
@@ -40,7 +41,8 @@ const _effectLabel = {
   EffectId.none: ('없음', '특수 효과 없음'),
 };
 
-int _asInt(dynamic v) => (v as num?)?.toInt() ?? 25; // int/double/null 허용(seam 방어)
+int _asInt(dynamic v) =>
+    (v as num?)?.toInt() ?? 25; // int/double/null 허용(seam 방어)
 
 /// 순수: 응답 JSON → OwnedCard. (테스트용으로 분리)
 OwnedCard ownedCardFromResponse(Map<String, dynamic> j, {required String id}) {
@@ -76,18 +78,20 @@ class RecognitionResult {
 RecognitionResult parseRecognize(Map<String, dynamic> j) {
   final card = j['card'] as Map<String, dynamic>;
   final id = 'gen-${DateTime.now().microsecondsSinceEpoch}';
+  final key = j['canonicalKey'] as String? ?? '';
   return RecognitionResult(
     j['status'] as String,
     ownedCardFromResponse(card, id: id),
-    j['canonicalKey'] as String? ?? '',
-    {...card, 'canonicalKey': j['canonicalKey']},
+    key,
+    {...card, 'canonicalKey': key}, // 빈문자 폴백 유지(null→백엔드 'none' 슬러그 오염 방지)
   );
 }
 
 Future<RecognitionResult> recognizePhoto(Uint8List bytes) async {
   final req = http.MultipartRequest(
       'POST', Uri.parse('$kBackendBaseUrl/api/v1/cards/recognize'))
-    ..files.add(http.MultipartFile.fromBytes('photo', bytes, filename: 'p.jpg'));
+    ..files
+        .add(http.MultipartFile.fromBytes('photo', bytes, filename: 'p.jpg'));
   final resp = await http.Response.fromStream(
       await req.send().timeout(const Duration(seconds: 30)));
   if (resp.statusCode != 200) throw Exception('인식 실패(${resp.statusCode})');

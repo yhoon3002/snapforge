@@ -111,6 +111,7 @@ class _CaptureScreenState extends State<CaptureScreen>
 
   // ── Two-call flow ─────────────────────────────────────────────────────────
   Future<void> _recognizeAndProceed(Uint8List bytes) async {
+    if (_phase != _Phase.idle) return;
     setState(() => _phase = _Phase.recognizing);
     try {
       final r = await recognizePhoto(bytes);
@@ -150,7 +151,7 @@ class _CaptureScreenState extends State<CaptureScreen>
   void _showError(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('생성 실패: $msg')));
+        .showSnackBar(SnackBar(content: Text(msg)));
   }
 
   RevealedCard _revealedFromOwned(OwnedCard o) => RevealedCard(
