@@ -40,32 +40,37 @@
 정규화 → fal 캐릭터화 + rembg → [§4 검증] → (key 비어있지 않으면) upsert(ON CONFLICT) → {card(최종 스프라이트 포함)}
 ```
 - Claude는 /recognize에서 1회, fal은 /generate-art(MISS)에서 1회 — 비싼 단계 각각 정확히 1번.
-- `?force=true`(generate-art): 캐시 무시 + 재생성·**덮어쓰기**(force upsert: 기존 행 삭제 후 insert).
+
+### `force=true` — **두 콜 다 꿰져야 함**(반쪽 방지)
+- **`/recognize?force=true`:** **HIT 단락 스킵**(캐시 조회해도 항상 MISS 취급) → 클라가 /generate-art로 진행.
+- **`/generate-art?force=true`:** upsert를 **`ON CONFLICT (canonical_key) DO UPDATE`(덮어쓰기)** 로 — 기존 canonical 행을 새 카드/스프라이트로 교체. (force 아니면 §3 동시성처럼 `DO NOTHING` + 승자 재조회.)
 
 ### 인식결과 핸드오프 — 클라 payload (A1) / Redis 토큰 (하드닝 후속)
-- **A1 채택=클라 payload:** /recognize가 인식 카드(JSON)+canonicalKey 반환 → 클라가 보관 → /generate-art에 **사진(클라가 가진 프레임) + 인식 JSON** 재전송. 서버 무상태 유지·목업 최단.
-  - 트레이드오프: 사진 2회 업로드, 인식 stats를 **클라 신뢰**(dev 목업 수용). 핸드오프는 작은 타입 `RecognitionResult`로 정의 → A2에서 **Redis 토큰**(서버가 정규화 이미지+인식 보관, 토큰만 왕복 → 재업로드·변조 제거)으로 무변경 이행.
+- **A1 채택=클라 payload:** /recognize가 인식 카드(JSON)+canonicalKey 반환 → 클라가 보관 → /generate-art에 **사진(클라가 가진 프레임) + 인식 JSON** 재전송. 서버 무상태 유지·목업 최단. 핸드오프는 작은 타입 `RecognitionResult`로 정의.
+  - **⚠️ 보안(중요): canonical 카탈로그는 글로벌(공유)** — 클라가 인식 stats를 변조해 넘기면 **모두에게** 박힘. "dev 수용"은 **단일 사용자 동안만** 유효 → **멀티유저/공유 백엔드 전에 닫아야 함**(예상보다 이름).
+  - **최소 하드닝(다음 단계, 풀 토큰 前 반-스텝):** /recognize가 **인식 JSON만 Redis에 저장**(서버 권위)하고 토큰 반환 → /generate-art는 토큰으로 서버가 인식을 신뢰(stats 변조 차단). **사진 재업로드는 유지**(MISS는 어차피 fal 대기라 2회 업로드 무시 가능). 풀 토큰(정규화 이미지까지 Redis)·인증은 그 다음. → A1은 클라 payload로 가되, 이 최소-Redis 하드닝을 **멀티유저 직전 필수 후속**으로 명시.
 
 ### 동시성
 `canonical_key` **UNIQUE** + `INSERT … ON CONFLICT (canonical_key) DO NOTHING`(pg_insert) → 충돌 시 **재조회해 승자 행 반환** → 동시 2 MISS도 둘 다 **동일(승자) 카드**. 패자 fal은 버림(드묾; 사전예약 행으로 fal 중복 차단은 A2+). nullable unique라 임베딩-only(키 null) 행과 무충돌.
 
 ## 4. 생성물 검증 & 캐시 독 방지 (★ /generate-art upsert 前)
 
-fal+rembg 스프라이트를 **upsert 전 검증**(`validate_sprite(png) → bool`, PIL):
-1. 비어있지 않음 + **디코드됨**(PIL open, RGBA).
-2. **알파 커버리지 충분**: 보이는(alpha>임계) 픽셀 비율 ∈ `[minCov, maxCov]`(예 0.03~0.98). 0=빈(투명)·1근접=직사각 불투명(rembg 실패) 둘 다 reject.
-3. **보이는 bbox 존재**(투명 마스크 bbox 비어있지 않음, 면적 비율 > 임계).
-4. **균일/단색 아님**: 보이는 픽셀 색 분산(luminance std) > 임계.
+**`validate_sprite(img_bytes, *, require_alpha: bool) → bool`(PIL) — 모드별 검증** (⚠️ 알파 상한이 불투명 fallback을 막지 않게):
+- **공통:** 비어있지 않음 + **디코드됨** + **bbox 존재**(면적 비율 > 임계) + **균일/단색 아님**(보이는 픽셀 luminance std > 임계).
+- **`require_alpha=True`(rembg 출력, RGBA):** + **알파 커버리지 ∈ `[minCov, maxCov]`(예 0.03~0.98)**. 하한=과다제거, 상한=미제거(배경 안 지움) 둘 다 reject. bbox·단색은 보이는(alpha>임계) 픽셀 기준.
+- **`require_alpha=False`(불투명 fallback, RGB):** **알파 상한 미적용**(불투명이 정상). 디코드+bbox(전체)+단색아님+치수만. → rembg 전 fal 이미지가 0.98 상한에 걸려 항상 실패하던 버그 차단.
 - 임계는 config 상수(튜닝).
 
 **검증 실패 → fallback 사다리 + 캐시 규칙:**
-| 단계 | 스프라이트 | 캐시? |
+| 단계 | 검증 모드 | 캐시? |
 |---|---|---|
-| rembg 결과 검증 통과 | 그대로 | **upsert(정상)** |
-| 실패 → **rembg 전 fal 이미지** 검증 통과 | bg 있는 캐릭터 | **upsert + `degraded=true`**(force-regen 대상) |
-| 실패 → **원본 정규화 사진** | 사진 | **캐시 안 함**(다음 촬영 재시도) |
-| 실패 → **플레이스홀더** | 단색/아이콘류 | **캐시 안 함** |
-- 핵심: **검증 통과한 캐릭터만 정상 캐시**. degraded는 캐시하되 플래그(반복 fal 회피 + force-regen 후보). 사진/플레이스홀더는 절대 캐시 안 함 → **나쁜 아트가 canonical로 영구 박히지 않음**.
+| rembg 결과 통과 | `require_alpha=True` | **upsert(정상, degraded=false)** |
+| 실패 → **rembg 전 fal 이미지** 통과 | **`require_alpha=False`**(불투명) | **upsert + `degraded=true`**(force-regen 후보) |
+| 실패 → **원본 정규화 사진** | — | **캐시 안 함**(다음 촬영 재시도) |
+| 실패 → **플레이스홀더** | — | **캐시 안 함** |
+- 핵심: **검증 통과한 캐릭터만 캐시**. degraded(불투명 캐릭터)는 캐시+플래그(반복 fal 회피·force-regen 후보). 사진/플레이스홀더는 절대 캐시 안 함 → 나쁜 아트가 canonical로 영구 박히지 않음.
+- **[필수 가드 테스트]** rembg 미제거(불투명, 커버리지>0.98) 시나리오 → `require_alpha=True` 실패 → **pre-rembg fal 이미지로 폴백 → `require_alpha=False` 통과 → `degraded=true` 캐시**. 이 테스트가 알파-상한 버그(불투명 fallback이 상한에 걸려 degraded 도달 불가)를 못박는다.
+- **네거티브 캐시 없음:** 사진/플레이스홀더로 떨어진 물체는 매 촬영 풀 파이프라인 재시도(fal 복구 시 자동 재시도가 맞음 — A1 수용). "실패 후 N분 대기" 마커는 후속 옵션.
 
 ## 5. 저장 — 기존 `CanonicalItem` 확장
 
@@ -80,7 +85,9 @@ fal+rembg 스프라이트를 **upsert 전 검증**(`validate_sprite(png) → boo
 
 ## 6. force-regen (DELETE + flag)
 - **`DELETE /api/v1/cards/canonical/{key}`** → 행 삭제(없으면 204), 다음 촬영 재생성.
-- **`/generate-art?force=true`** → 캐시 무시 + 덮어쓰기. dev라 **인증 없음**(A2 admin 게이트).
+- **`/generate-art?force=true`** → 캐시 무시 + **ON CONFLICT DO UPDATE 덮어쓰기**(§3). `/recognize?force=true`는 HIT 스킵 — 둘 다 꿰져야 force가 완전(§3).
+- **degraded 재생성은 A1에선 수동(force)만** — 자동 재시도(degraded 발견 시 백그라운드 재생성)는 후속 nicety.
+- dev라 **인증 없음**(A2 admin 게이트 — 글로벌 카탈로그 변조/삭제 가능하므로 멀티유저 전 닫기).
 
 ## 7. 스키마 적용 — dev drop+recreate (Alembic은 A2)
 - `create_all`은 컬럼 추가 안 함 → dev(DEBUG) 데이터 휘발 OK. **`python -m app.scripts.reset_db`**(신규, DEBUG 전용): `drop_all`+`init_db`. 기동 시 자동 drop 안 함(사고 방지). **Alembic 첫 마이그레이션은 A2에서 도입(확정).**
@@ -112,8 +119,11 @@ fal+rembg 스프라이트를 **upsert 전 검증**(`validate_sprite(png) → boo
 NEGATIVE_PROMPT(photo/photorealistic/realistic/3d render/blurry/text/watermark/multiple objects) 유지. `IMG2IMG_MODEL`(fast-sdxl)·`IMG2IMG_STRENGTH` 상수 유지.
 
 ## 10. 테스트 (TDD)
-- **순수:** `canonical_slug`(대문자/공백/하이픈/마침표/빈/비ascii) · `validate_sprite`(빈/전투명→fail, 직사각 불투명→fail, 단색→fail, 다양 blob→pass; PIL 합성 이미지).
-- **파이프라인(repo·integrations mock):** recognize HIT(fal 미호출·capture++)·MISS(insert 안 함) / generate-art MISS→fal→검증 통과 upsert / 검증 실패→fallback·캐시 규칙(통과만 정상 캐시·degraded·미캐시) / force→덮어쓰기 / 빈 키→persist 없음.
+- **순수 `canonical_slug`:** 대문자/공백/하이픈/마침표/연속기호 → 안정 슬러그, 빈/비ascii → "".
+- **순수 `validate_sprite`(모드별, PIL 합성):**
+  - `require_alpha=True`: 전부 투명→fail(하한), **불투명 RGBA(커버리지>0.98)→fail(상한)**, 단색→fail, 다양한 알파 blob→pass.
+  - `require_alpha=False`(불투명): **불투명 다양 이미지→pass(알파 상한 미적용)**, 단색→fail, 빈→fail.
+- **파이프라인(repo·integrations mock):** recognize HIT(fal 미호출·capture++)·MISS(insert 안 함) / generate-art MISS→fal→rembg 통과 upsert(degraded=false) / **[필수 가드] rembg 미제거(불투명)→pre-rembg fal 폴백→require_alpha=False 통과→`degraded=true` 캐시**(알파-상한 버그 못박기) / 사진 폴백→캐시 안 함 / **force: /recognize?force→HIT 스킵 MISS 취급, /generate-art?force→ON CONFLICT DO UPDATE 덮어쓰기** / 빈 키→persist 없음.
 - **repo 통합(테스트 postgres, integration 마크):** UNIQUE+ON CONFLICT 동시삽입→1행·동일 카드, get/delete/bump.
 - **모바일:** RecognitionResult 파싱·2콜 매핑(픽스처), 안전망 폴백 위젯. UX/빌보드 시각=수동.
 - 빠른 단위(순수+mock)는 DB-free.
