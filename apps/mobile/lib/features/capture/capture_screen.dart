@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
@@ -5,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/card_gen_service.dart';
 import '../../data/models/game_models.dart';
 import 'card_reveal_screen.dart';
+import 'frame_capture.dart';
 
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({super.key});
@@ -77,8 +81,7 @@ class _CaptureScreenState extends State<CaptureScreen>
     }
     setState(() => _busy = true); // 셔터 스피너 = "제작 중…"
     try {
-      final file = await c.takePicture();
-      final bytes = await file.readAsBytes();
+      final bytes = await _grabFrameJpeg(c); // 무음(스트림 프레임)
       final owned = await generateCardFromPhoto(bytes);
       if (!mounted) return;
       Navigator.of(context).push(MaterialPageRoute(
@@ -92,6 +95,17 @@ class _CaptureScreenState extends State<CaptureScreen>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// 무음 캡처: 프리뷰 스트림에서 현재 프레임 1장을 잡아 JPEG로. takePicture 셔터음 회피.
+  Future<Uint8List> _grabFrameJpeg(CameraController c) async {
+    final completer = Completer<CameraImage>();
+    await c.startImageStream((image) {
+      if (!completer.isCompleted) completer.complete(image);
+    });
+    final frame = await completer.future;
+    await c.stopImageStream();
+    return cameraFrameToJpeg(frame);
   }
 
   void _showError(String msg) {
