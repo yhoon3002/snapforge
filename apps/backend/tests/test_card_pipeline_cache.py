@@ -86,6 +86,12 @@ async def test_recognize_hit_returns_cached(monkeypatch):
     assert out["canonicalKey"] == "banana"
 
 
+async def test_recognize_force_skips_hit(monkeypatch):
+    _patch(monkeypatch, hit_key="banana")
+    out = await cp.recognize(None, b"p", "image/jpeg", force=True)
+    assert out["status"] == "miss"  # force → HIT 스킵(캐시 무시)
+
+
 async def test_generate_art_valid_caches_not_degraded(monkeypatch):
     from tests.test_sprite_validate import _varied_rgba
     repo = _patch(monkeypatch, fal_img=_varied_rgba(0.5), rembg=_varied_rgba(0.4))

@@ -61,7 +61,7 @@ class CanonicalItem(SQLModel, table=True):
     effect_key: str = Field(default="none")         # sim 효과 문자열
     sprite_base64: Optional[str] = Field(default=None)
     source_image_base64: Optional[str] = Field(default=None)  # 정규화 원본(A2)
-    category: Optional[str] = Field(default=None)
+    category: Optional[str] = Field(default=None)  # A1 미사용(파이프라인 미생산, 항상 NULL) — A2/후속
     degraded: bool = Field(default=False)           # 검증 강등·force-regen 후보
 
     # 관계

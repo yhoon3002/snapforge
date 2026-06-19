@@ -19,3 +19,15 @@ class RecognizeResponse(BaseModel):
     status: str            # "hit" | "miss"
     card: CardPayload
     canonicalKey: str
+
+
+class RecognitionInput(BaseModel):
+    name: str
+    element: str
+    attack: int
+    health: int
+    speed: int
+    special: int
+    effect: str
+    rarity: str
+    canonicalKey: str = ""

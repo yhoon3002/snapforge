@@ -13,3 +13,4 @@ def test_empty_or_non_ascii_returns_empty():
     assert canonical_slug("") == ""
     assert canonical_slug("물병🍶") == ""
     assert canonical_slug("   ") == ""
+    assert canonical_slug("café") == ""  # 부분 비ascii도 우회

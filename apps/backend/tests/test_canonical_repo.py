@@ -45,3 +45,16 @@ async def test_delete_and_bump(session):
     assert (await repo.get_by_key(session, "banana")).capture_count == 2
     assert await repo.delete_by_key(session, "banana") is True
     assert await repo.get_by_key(session, "banana") is None
+
+
+async def test_force_preserves_capture_and_created_at(session):
+    vals = repo.card_to_values(_CARD, key="banana", source_b64="s", degraded=False)
+    item = await repo.upsert(session, values=vals, force=False)
+    await repo.bump_capture(session, item)
+    created = (await repo.get_by_key(session, "banana")).created_at
+    vals2 = repo.card_to_values(_CARD, key="banana", source_b64="s2", degraded=True)
+    await repo.upsert(session, values=vals2, force=True)
+    got = await repo.get_by_key(session, "banana")
+    assert got.capture_count == 2      # 보존
+    assert got.created_at == created    # 보존
+    assert got.degraded is True         # 갱신

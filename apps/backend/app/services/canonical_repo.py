@@ -67,6 +67,7 @@ async def upsert(session: AsyncSession, *, values: dict, force: bool) -> Canonic
         stmt = stmt.on_conflict_do_nothing(index_elements=["canonical_key"])
     await session.execute(stmt)
     await session.commit()
+    session.expire_all()  # raw INSERT/ON CONFLICT은 identity-map을 갱신하지 않으므로 강제 만료
     item = await get_by_key(session, values["canonical_key"])
     assert item is not None
     return item
