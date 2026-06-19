@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../data/collection_store.dart';
 import '../../data/models/game_models.dart';
-import '../../data/mock/mock_data.dart';
 import 'card_detail_screen.dart';
 
 class CollectionScreen extends StatelessWidget {
@@ -10,32 +10,39 @@ class CollectionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const cards = mockCollection;
     return Scaffold(
       appBar: AppBar(title: const Text('컬렉션'), backgroundColor: AppColors.bg),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('보유 카드 ${cards.length}',
-                style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6), fontSize: 13)),
-            const SizedBox(height: 12),
-            Expanded(
-              child: GridView.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 0.72,
+      body: AnimatedBuilder(
+        animation: collectionStore,
+        builder: (context, _) {
+          final cards = collectionStore.cards;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('보유 카드 ${cards.length}',
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.6),
+                        fontSize: 13)),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: GridView.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 0.72,
+                    ),
+                    itemCount: cards.length,
+                    itemBuilder: (context, i) => _CollectionCard(card: cards[i]),
+                  ),
                 ),
-                itemCount: cards.length,
-                itemBuilder: (context, i) => _CollectionCard(card: cards[i]),
-              ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -62,9 +69,15 @@ class _CollectionCard extends StatelessWidget {
         child: Column(
           children: [
             Expanded(
-                child: Center(
-                    child: Icon(card.icon,
-                        size: 40, color: colorForElement(card.element)))),
+              child: Center(
+                child: card.artBytes != null
+                    ? Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Image.memory(card.artBytes!, fit: BoxFit.contain))
+                    : Icon(card.icon,
+                        size: 40, color: colorForElement(card.element)),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Text(card.name,
