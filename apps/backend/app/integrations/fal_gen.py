@@ -10,8 +10,8 @@ import httpx
 IMG2IMG_MODEL = "fal-ai/fast-sdxl/image-to-image"
 IMG2IMG_STRENGTH = 0.7  # 높을수록 원본에서 더 멀어짐(더 변형). 0~1. fal 파라미터명 = "strength".
 STYLE_PROMPT = (
-    "cute stylized 2.5D mobile game character, cartoon style, clean bold "
-    "outlines, vibrant colors, game asset, centered, simple plain background"
+    "fantasy RPG character, painterly fantasy game art, magical aura, "
+    "ornate details, vibrant, dramatic lighting, stylized concept art"
 )
 NEGATIVE_PROMPT = (
     "photo, photorealistic, realistic, 3d render, blurry, text, watermark, "

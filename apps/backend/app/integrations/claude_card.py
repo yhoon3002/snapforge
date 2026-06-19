@@ -12,7 +12,9 @@ _PROMPT = (
     '{"name": "한국어 카드 이름", '
     '"element": "metal|organic|liquid|electronic|mineral", '
     '"attack": int, "health": int, "speed": int, "special": int, '
-    '"effect": "explode|healAura|shield|none"}\n'
+    '"effect": "explode|healAura|shield|none", '
+    '"canonical_key": "lowercase english singular common noun for the object '
+    'category, underscores, no brand/adjective/plural (e.g. banana, coffee_mug)"}\n'
     "스탯 4축은 합 100 근처로(서버가 재정규화). 물체의 의미에 맞는 원소·효과. "
     "effect는 반드시 네 값 중 하나."
 )
