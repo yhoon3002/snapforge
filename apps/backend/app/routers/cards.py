@@ -1,9 +1,12 @@
+import logging
+
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.schemas.card import GeneratedCardResponse
 from app.services.card_pipeline import generate_card
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.post("/generate-from-photo", response_model=GeneratedCardResponse)
@@ -14,5 +17,6 @@ async def generate_from_photo(photo: UploadFile = File(...)) -> GeneratedCardRes
     try:
         card = await generate_card(photo_bytes, photo.content_type or "image/jpeg")
     except Exception as e:  # Claude/fal/파싱 실패
-        raise HTTPException(status_code=502, detail=f"카드 생성 실패: {e}") from e
+        logger.exception("card gen failed")  # 터미널에 전체 트레이스백
+        raise HTTPException(status_code=502, detail=f"card gen failed: {e}") from e
     return GeneratedCardResponse(**card)

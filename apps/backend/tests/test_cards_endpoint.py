@@ -28,3 +28,14 @@ def test_empty_photo_400(client):
     resp = client.post("/api/v1/cards/generate-from-photo",
                        files={"photo": ("p.jpg", b"", "image/jpeg")})
     assert resp.status_code == 400
+
+
+def test_upstream_failure_502_with_cause(monkeypatch):
+    async def boom(photo_bytes, media_type):
+        raise RuntimeError("claude down")
+    monkeypatch.setattr(cards_mod, "generate_card", boom)
+    resp = TestClient(app).post(
+        "/api/v1/cards/generate-from-photo",
+        files={"photo": ("p.jpg", b"\xff\xd8x", "image/jpeg")})
+    assert resp.status_code == 502
+    assert "claude down" in resp.json()["detail"]  # 원인이 본문에 보임
