@@ -6,13 +6,12 @@ import 'package:http/http.dart' as http;
 
 import 'models/game_models.dart';
 
-/// 백엔드 베이스 URL. 기본=로컬, 런타임 지정:
+/// 백엔드 베이스 URL. 기본=로컬, 실기기/터널은 런타임 주입(하드코딩 금지):
 ///   flutter run --dart-define=BACKEND_URL=http://192.168.0.5:8000
-///   (실기기=맥 LAN IP, 또는 cloudflared 터널 URL 등 일회성 값은 여기로)
+///   flutter run --dart-define=BACKEND_URL=https://<cloudflared>.trycloudflare.com
 const String kBackendBaseUrl = String.fromEnvironment(
   'BACKEND_URL',
-  // defaultValue: 'http://localhost:8000',
-  defaultValue: 'https://midi-strikes-ellen-poultry.trycloudflare.com',
+  defaultValue: 'http://localhost:8000',
 );
 
 const _elementByName = {
@@ -116,5 +115,6 @@ Future<OwnedCard> generateArt(Uint8List bytes, RecognitionResult r) async {
       await req.send().timeout(const Duration(seconds: 120)));
   if (resp.statusCode != 200) throw Exception('생성 실패(${resp.statusCode})');
   final j = jsonDecode(resp.body) as Map<String, dynamic>;
-  return ownedCardFromResponse(j, id: r.card!.id); // miss 경로에서만 호출 → card non-null
+  return ownedCardFromResponse(j,
+      id: r.card!.id); // miss 경로에서만 호출 → card non-null
 }
