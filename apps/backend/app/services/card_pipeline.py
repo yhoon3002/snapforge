@@ -67,13 +67,20 @@ async def _sprite_with_fallback(jpeg: bytes, canonical_key: str) -> tuple[str, b
     격리: fal *전* rembg 마스크로 메인 물체 크롭 → fal *후* keep-largest로 잔여 떨굼.
     진단 로그: characterize 호출/성공/실패 + 어느 fallback 단을 썼는지(clean/pre_rembg/photo).
     """
-    mask = await remove_background(jpeg)            # 메인 물체 마스크(원본)
-    cropped = crop_to_main_object(jpeg, mask)       # fal 전 크롭(격리)
+    # 크롭은 격리(품질) 단계 — rembg 마스크가 실패해도 fal까지 막지 않게 fail-soft(uncropped).
+    try:
+        mask = await remove_background(jpeg)        # 메인 물체 마스크(원본)
+        cropped = crop_to_main_object(jpeg, mask)   # fal 전 크롭(격리)
+    except Exception:
+        logger.warning("generate_art: crop-mask rembg failed → uncropped", exc_info=True)
+        cropped = jpeg
     logger.info("generate_art: characterize start (key=%s, %d bytes)",
                 canonical_key or "-", len(cropped))
     try:
         fal_img = await characterize(cropped, "image/jpeg", canonical_key=canonical_key)
     except Exception:
+        # 주의: locals를 캡처하는 로그 핸들러(sentry/rich include_local_variables)는
+        # 여기 켜지 말 것 — 프레임에 base64 data_uri/api_key가 살아있다.
         logger.exception("generate_art: characterize FAILED (fal error)")
         raise
     logger.info("generate_art: characterize ok (%d bytes)", len(fal_img))

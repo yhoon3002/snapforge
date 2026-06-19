@@ -78,12 +78,14 @@ class RecognitionResult {
 }
 
 RecognitionResult parseRecognize(Map<String, dynamic> j) {
-  final status = j['status'] as String;
-  if (status == 'retake') {
+  final status = j['status'] as String? ?? 'retake';
+  final card = j['card'] as Map<String, dynamic>?;
+  // 카드 없는 응답(retake, 또는 미래 error/nsfw 등)은 전부 retake로 안전 처리 →
+  // capture_screen이 r.card!를 만지지 않고 라이브 복귀+안내한다.
+  if (status == 'retake' || card == null) {
     return RecognitionResult('retake', null, '', const {},
-        message: j['message'] as String?);
+        message: j['message'] as String? ?? '물체가 안 잡혔어요 — 다시 찍어주세요');
   }
-  final card = j['card'] as Map<String, dynamic>;
   final id = 'gen-${DateTime.now().microsecondsSinceEpoch}';
   final key = j['canonicalKey'] as String? ?? '';
   return RecognitionResult(

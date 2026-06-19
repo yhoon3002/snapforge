@@ -8,8 +8,10 @@ from app.core.config import settings
 from app.core.db import init_db
 
 # 진단 로그(파이프라인 fal 호출/검증/fallback 단)를 콘솔에 보이게 한다.
-# basicConfig는 멱등(root에 핸들러 없을 때만 추가) — uvicorn 로깅과 공존.
-logging.basicConfig(level=logging.INFO)
+# root는 WARNING으로 두고(httpx/fal/anthropic 등 서드파티 INFO 소음·바디 유출 방지)
+# 우리 패키지("app")만 INFO로 — propagate된 레코드는 root 핸들러가 출력.
+logging.basicConfig(level=logging.WARNING)
+logging.getLogger("app").setLevel(logging.INFO)
 
 
 @asynccontextmanager

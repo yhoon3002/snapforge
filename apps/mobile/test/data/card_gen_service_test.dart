@@ -41,4 +41,12 @@ void main() {
     expect(r.card, isNull);
     expect(r.message, '물체가 잘 안 보여요');
   });
+
+  test('recognize 파싱: card null인 미지 상태 → retake로 안전 매핑(크래시 방지)', () {
+    final r = parseRecognize(jsonDecode('''
+      {"status":"nsfw","card":null}''') as Map<String, dynamic>);
+    expect(r.status, 'retake'); // capture_screen이 r.card!를 만지지 않음
+    expect(r.card, isNull);
+    expect(r.message, isNotNull);
+  });
 }
