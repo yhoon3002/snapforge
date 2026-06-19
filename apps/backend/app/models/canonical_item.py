@@ -56,6 +56,14 @@ class CanonicalItem(SQLModel, table=True):
 
     created_at: datetime = Field(default_factory=utcnow)
 
+    # A1 canonical 캐시(슬러그 dedup). embedding은 A2 backfill.
+    canonical_key: Optional[str] = Field(default=None, index=True, unique=True)
+    effect_key: str = Field(default="none")         # sim 효과 문자열
+    sprite_base64: Optional[str] = Field(default=None)
+    source_image_base64: Optional[str] = Field(default=None)  # 정규화 원본(A2)
+    category: Optional[str] = Field(default=None)
+    degraded: bool = Field(default=False)           # 검증 강등·force-regen 후보
+
     # 관계
     effect: Optional["Effect"] = Relationship(back_populates="items")
     discoverer: Optional["User"] = Relationship(back_populates="discovered_items")
