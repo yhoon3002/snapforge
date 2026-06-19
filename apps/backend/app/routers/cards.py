@@ -1,24 +1,51 @@
+import json
 import logging
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.schemas.card import GeneratedCardResponse
-from app.services.card_pipeline import generate_card
+from app.core.db import get_session
+from app.schemas.card import CardPayload, RecognizeResponse
+from app.services import canonical_repo as repo
+from app.services.card_pipeline import generate_art, recognize
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-@router.post("/generate-from-photo", response_model=GeneratedCardResponse)
-async def generate_from_photo(photo: UploadFile = File(...)) -> GeneratedCardResponse:
-    photo_bytes = await photo.read()
-    if not photo_bytes:
+@router.post("/recognize", response_model=RecognizeResponse)
+async def recognize_endpoint(photo: UploadFile = File(...), force: bool = False,
+                             session: AsyncSession = Depends(get_session)):
+    data = await photo.read()
+    if not data:
         raise HTTPException(status_code=400, detail="빈 이미지")
     try:
-        card = await generate_card(photo_bytes, photo.content_type or "image/jpeg")
-    except Exception:  # Claude/fal/파싱 실패
-        logger.exception("card generation failed")  # 원인은 서버 로그(트레이스백)에만
-        raise HTTPException(
-            status_code=502, detail="card generation failed"
-        ) from None
-    return GeneratedCardResponse(**card)
+        out = await recognize(session, data, photo.content_type or "image/jpeg",
+                              force=force)
+    except Exception:
+        logger.exception("recognize failed")
+        raise HTTPException(status_code=502, detail="recognition failed") from None
+    return RecognizeResponse(status=out["status"],
+                             card=CardPayload(**out["card"]),
+                             canonicalKey=out["canonicalKey"])
+
+
+@router.post("/generate-art", response_model=CardPayload)
+async def generate_art_endpoint(photo: UploadFile = File(...),
+                                recognition: str = Form(...), force: bool = False,
+                                session: AsyncSession = Depends(get_session)):
+    data = await photo.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="빈 이미지")
+    try:
+        recog = json.loads(recognition)
+        out = await generate_art(session, data, recog, force=force)
+    except Exception:
+        logger.exception("generate-art failed")
+        raise HTTPException(status_code=502, detail="art generation failed") from None
+    return CardPayload(**out["card"])
+
+
+@router.delete("/canonical/{key}", status_code=204)
+async def delete_canonical(key: str, session: AsyncSession = Depends(get_session)):
+    await repo.delete_by_key(session, key)

@@ -1,7 +1,9 @@
+from typing import Optional
+
 from pydantic import BaseModel
 
 
-class GeneratedCardResponse(BaseModel):
+class CardPayload(BaseModel):
     name: str
     element: str
     attack: int
@@ -10,4 +12,10 @@ class GeneratedCardResponse(BaseModel):
     special: int
     effect: str
     rarity: str
-    spriteBase64: str
+    spriteBase64: Optional[str] = None  # 인식(MISS)엔 없음, hit/생성엔 있음
+
+
+class RecognizeResponse(BaseModel):
+    status: str            # "hit" | "miss"
+    card: CardPayload
+    canonicalKey: str
