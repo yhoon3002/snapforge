@@ -40,10 +40,13 @@ const _effectLabel = {
   EffectId.none: ('없음', '특수 효과 없음'),
 };
 
+int _asInt(dynamic v) => (v as num?)?.toInt() ?? 25; // int/double/null 허용(seam 방어)
+
 /// 순수: 응답 JSON → OwnedCard. (테스트용으로 분리)
 OwnedCard ownedCardFromResponse(Map<String, dynamic> j, {required String id}) {
   final effect = _effectByName[j['effect']] ?? EffectId.none;
   final label = _effectLabel[effect]!;
+  final sprite = j['spriteBase64'];
   return OwnedCard(
     id: id,
     name: j['name'] as String? ?? '수수께끼 물체',
@@ -51,14 +54,14 @@ OwnedCard ownedCardFromResponse(Map<String, dynamic> j, {required String id}) {
     rarity: _rarityByName[j['rarity']] ?? CardRarity.common,
     icon: Icons.auto_awesome, // artBytes 있으면 미사용(폴백용)
     level: 1,
-    attack: j['attack'] as int,
-    health: j['health'] as int,
-    speed: j['speed'] as int,
-    special: j['special'] as int,
+    attack: _asInt(j['attack']),
+    health: _asInt(j['health']),
+    speed: _asInt(j['speed']),
+    special: _asInt(j['special']),
     effectName: label.$1,
     effectDesc: label.$2,
     effect: effect,
-    artBytes: base64Decode(j['spriteBase64'] as String),
+    artBytes: sprite is String ? base64Decode(sprite) : null,
   );
 }
 

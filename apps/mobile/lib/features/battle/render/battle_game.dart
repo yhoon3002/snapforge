@@ -37,10 +37,23 @@ class BattleGame extends FlameGame {
     for (final c in cardLookup.values) {
       final bytes = c.artBytes;
       if (bytes == null) continue;
-      final codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      _artCache[c.id] = frame.image;
+      try {
+        final codec = await ui.instantiateImageCodec(bytes);
+        final frame = await codec.getNextFrame();
+        _artCache[c.id] = frame.image;
+      } catch (_) {
+        // 손상 스프라이트 1장이 전투 진입을 막지 않게 — 아이콘 폴백 유지
+      }
     }
+  }
+
+  @override
+  void onRemove() {
+    for (final img in _artCache.values) {
+      img.dispose(); // 네이티브 이미지 정리(전투 반복 시 누수 방지)
+    }
+    _artCache.clear();
+    super.onRemove();
   }
 
   @override

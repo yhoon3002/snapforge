@@ -66,6 +66,17 @@ def test_converges_and_valid_for_skewed_inputs():
             assert 10 <= v <= 70, raw
 
 
+def test_non_finite_and_non_numeric_stats_safe():
+    # Claude가 Infinity/NaN/문자열/None을 줘도 합100·경계 유효 카드(크래시·502 없음)
+    for bad in (float("inf"), float("nan"), float("-inf"), "x", None):
+        c = normalize_card({"name": "x", "element": "metal", "effect": "none",
+                            "attack": bad, "health": 30, "speed": 30, "special": 30})
+        vals = [c["attack"], c["health"], c["speed"], c["special"]]
+        assert sum(vals) == 100, bad
+        for v in vals:
+            assert 10 <= v <= 70, bad
+
+
 def test_all_zero_defaults_even():
     c = normalize_card({"name": "x", "element": "metal",
                         "attack": 0, "health": 0, "speed": 0, "special": 0,

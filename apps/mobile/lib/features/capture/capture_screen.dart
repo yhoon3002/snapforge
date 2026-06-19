@@ -98,14 +98,19 @@ class _CaptureScreenState extends State<CaptureScreen>
   }
 
   /// 무음 캡처: 프리뷰 스트림에서 현재 프레임 1장을 잡아 JPEG로. takePicture 셔터음 회피.
+  /// 첫 프레임 5초 타임아웃 + finally로 항상 스트림 정지(무한 대기·스트림 누수 방지).
   Future<Uint8List> _grabFrameJpeg(CameraController c) async {
     final completer = Completer<CameraImage>();
     await c.startImageStream((image) {
       if (!completer.isCompleted) completer.complete(image);
     });
-    final frame = await completer.future;
-    await c.stopImageStream();
-    return cameraFrameToJpeg(frame);
+    try {
+      final frame =
+          await completer.future.timeout(const Duration(seconds: 5));
+      return await cameraFrameToJpeg(frame);
+    } finally {
+      await c.stopImageStream(); // 타임아웃·변환 예외 포함 어떤 경로에서도 정지
+    }
   }
 
   void _showError(String msg) {

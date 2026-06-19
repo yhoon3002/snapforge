@@ -1,4 +1,5 @@
 """Claude 드래프트 카드 → 검증/정규화(예산 불변). 순수·결정적."""
+import math
 
 _ELEMENTS = {"metal", "organic", "liquid", "electronic", "mineral"}
 _EFFECTS = {"explode", "healAura", "shield", "none"}
@@ -9,10 +10,19 @@ _EFFECT_RARITY = {"none": "common", "shield": "rare",
                   "healAura": "rare", "explode": "epic"}
 
 
+def _coerce_axis(x) -> float:
+    """축 값을 안전한 유한 float로. Infinity/NaN/비숫자(None·문자열) → 0.0."""
+    try:
+        f = float(x)
+    except (TypeError, ValueError):
+        return 0.0
+    return f if math.isfinite(f) and f > 0 else 0.0
+
+
 def _axes_to_100(raw: list) -> list:
     """4축 → 합=_TOTAL·각 [_MIN_AXIS,_MAX_AXIS] 정수. 제약 반올림(재분배+잔차, 결정적, 수렴).
     feasible: _MIN_AXIS*4(40) <= _TOTAL(100) <= _MAX_AXIS*4(280) → 해 항상 존재."""
-    vals = [max(0.0, float(v)) for v in raw]
+    vals = [_coerce_axis(v) for v in raw]  # 비유한(Infinity/NaN)·비숫자 방어
     total = sum(vals)
     if total <= 0:
         return [_TOTAL // 4] * 4  # 전부 0 → 균등(25)
