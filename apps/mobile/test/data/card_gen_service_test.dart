@@ -29,7 +29,16 @@ void main() {
        "speed":20,"special":10,"effect":"explode","rarity":"epic",
        "spriteBase64":"aGVsbG8="}}''') as Map<String, dynamic>);
     expect(hit.status, 'hit');
-    expect(hit.card.artBytes, isNotNull);
+    expect(hit.card!.artBytes, isNotNull);
     expect(hit.canonicalKey, 'banana');
+  });
+
+  test('recognize 응답 파싱: retake → card null + message', () {
+    final r = parseRecognize(jsonDecode('''
+      {"status":"retake","card":null,"canonicalKey":"",
+       "message":"물체가 잘 안 보여요"}''') as Map<String, dynamic>);
+    expect(r.status, 'retake');
+    expect(r.card, isNull);
+    expect(r.message, '물체가 잘 안 보여요');
   });
 }

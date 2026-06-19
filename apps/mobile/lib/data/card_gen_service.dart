@@ -68,19 +68,26 @@ OwnedCard ownedCardFromResponse(Map<String, dynamic> j, {required String id}) {
 }
 
 class RecognitionResult {
-  final String status; // hit | miss
-  final OwnedCard card; // miss면 artBytes=null
+  final String status; // hit | miss | retake
+  final OwnedCard? card; // retake면 null (hit/miss는 non-null)
   final String canonicalKey;
   final Map<String, dynamic> raw; // generate-art 핸드오프용
-  RecognitionResult(this.status, this.card, this.canonicalKey, this.raw);
+  final String? message; // retake 안내문
+  RecognitionResult(this.status, this.card, this.canonicalKey, this.raw,
+      {this.message});
 }
 
 RecognitionResult parseRecognize(Map<String, dynamic> j) {
+  final status = j['status'] as String;
+  if (status == 'retake') {
+    return RecognitionResult('retake', null, '', const {},
+        message: j['message'] as String?);
+  }
   final card = j['card'] as Map<String, dynamic>;
   final id = 'gen-${DateTime.now().microsecondsSinceEpoch}';
   final key = j['canonicalKey'] as String? ?? '';
   return RecognitionResult(
-    j['status'] as String,
+    status,
     ownedCardFromResponse(card, id: id),
     key,
     {...card, 'canonicalKey': key}, // 빈문자 폴백 유지(null→백엔드 'none' 슬러그 오염 방지)
@@ -107,5 +114,5 @@ Future<OwnedCard> generateArt(Uint8List bytes, RecognitionResult r) async {
       await req.send().timeout(const Duration(seconds: 120)));
   if (resp.statusCode != 200) throw Exception('생성 실패(${resp.statusCode})');
   final j = jsonDecode(resp.body) as Map<String, dynamic>;
-  return ownedCardFromResponse(j, id: r.card.id);
+  return ownedCardFromResponse(j, id: r.card!.id); // miss 경로에서만 호출 → card non-null
 }

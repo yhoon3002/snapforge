@@ -92,6 +92,28 @@ async def test_recognize_force_skips_hit(monkeypatch):
     assert out["status"] == "miss"  # force → HIT 스킵(캐시 무시)
 
 
+async def test_recognize_retake_when_no_main_object(monkeypatch):
+    import io
+    from PIL import Image
+    im = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    im.load()[1, 1] = (10, 10, 10, 255)  # 1px 블롭 → cover ≈ 0.001 < 0.03
+    b = io.BytesIO(); im.save(b, "PNG")
+
+    called = {"claude": False}
+
+    async def claude_spy(*a, **k):
+        called["claude"] = True
+        return {**_RECOG, "canonical_key": "banana"}
+
+    repo = _patch(monkeypatch, rembg=b.getvalue())
+    monkeypatch.setattr(cp, "draft_card_from_photo", claude_spy)
+    out = await cp.recognize(None, b"p", "image/jpeg")
+    assert out["status"] == "retake"
+    assert out["card"] is None and out["message"]
+    assert called["claude"] is False   # Claude 호출 안 함(비용 절감)
+    assert repo.upserted == []
+
+
 async def test_generate_art_valid_caches_not_degraded(monkeypatch):
     from tests.test_sprite_validate import _varied_rgba
     repo = _patch(monkeypatch, fal_img=_varied_rgba(0.5), rembg=_varied_rgba(0.4))

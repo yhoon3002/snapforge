@@ -3,7 +3,11 @@ import io
 import numpy as np
 from PIL import Image
 
-from app.services.object_isolate import crop_to_main_object, keep_largest_in_sprite
+from app.services.object_isolate import (
+    crop_to_main_object,
+    keep_largest_in_sprite,
+    main_object_cover,
+)
 
 
 def _rgba_two_blobs() -> bytes:
@@ -49,3 +53,19 @@ def test_crop_to_main_object_tightens_to_mask_bbox():
 
 def test_crop_passthrough_on_garbage():
     assert crop_to_main_object(b"x", b"y") == b"x"
+
+
+def test_cover_is_largest_component_fraction():
+    # 큰 블롭 144px / 1024 ≈ 0.14 (작은 블롭 9px은 미포함 — 최대 성분만)
+    c = main_object_cover(_rgba_two_blobs())
+    assert 0.10 < c < 0.20
+
+
+def test_cover_zero_on_empty_mask():
+    blank = io.BytesIO()
+    Image.new("RGBA", (32, 32), (0, 0, 0, 0)).save(blank, "PNG")
+    assert main_object_cover(blank.getvalue()) == 0.0
+
+
+def test_cover_failopen_on_garbage():
+    assert main_object_cover(b"notpng") == 1.0

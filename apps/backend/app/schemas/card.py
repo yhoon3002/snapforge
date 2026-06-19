@@ -16,9 +16,10 @@ class CardPayload(BaseModel):
 
 
 class RecognizeResponse(BaseModel):
-    status: str            # "hit" | "miss"
-    card: CardPayload
-    canonicalKey: str
+    status: str                          # "hit" | "miss" | "retake"
+    card: Optional[CardPayload] = None   # retake엔 없음
+    canonicalKey: str = ""
+    message: Optional[str] = None        # retake 안내문
 
 
 class RecognitionInput(BaseModel):

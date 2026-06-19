@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -5,6 +6,10 @@ from fastapi import FastAPI
 from app.api import api_router
 from app.core.config import settings
 from app.core.db import init_db
+
+# 진단 로그(파이프라인 fal 호출/검증/fallback 단)를 콘솔에 보이게 한다.
+# basicConfig는 멱등(root에 핸들러 없을 때만 추가) — uvicorn 로깅과 공존.
+logging.basicConfig(level=logging.INFO)
 
 
 @asynccontextmanager

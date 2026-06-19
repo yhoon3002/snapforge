@@ -45,6 +45,25 @@ def keep_largest_in_sprite(sprite_png_bytes: bytes) -> bytes:
     return buf.getvalue()
 
 
+def main_object_cover(mask_png_bytes: bytes) -> float:
+    """rembg 마스크의 가장 큰 연결성분이 전체에서 차지하는 비율 [0,1].
+
+    retake 게이트용. 디코드 실패 → 1.0(fail-open: 게이트 통과). 무성분 → 0.0(게이트).
+    """
+    try:
+        mask = Image.open(io.BytesIO(mask_png_bytes)).convert("RGBA")
+    except Exception:
+        return 1.0
+    alpha = np.array(mask)[:, :, 3] > _ALPHA_THR
+    labeled, largest = _largest_label(alpha)
+    if labeled is None:
+        return 0.0
+    total = int(alpha.size)
+    if total == 0:
+        return 0.0
+    return int(np.sum(labeled == largest)) / total
+
+
 def crop_to_main_object(
     image_bytes: bytes, mask_png_bytes: bytes, pad: float = 0.08
 ) -> bytes:
