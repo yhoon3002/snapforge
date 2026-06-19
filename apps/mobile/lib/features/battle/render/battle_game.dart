@@ -435,11 +435,19 @@ class BattleGame extends FlameGame {
         Paint()..color = const Color(0xFF1D9E75));
   }
 
-  /// 생성 스프라이트를 빌보드 자리에(아이콘 대체). 위치·크기는 아이콘과 동일(2r 정사각).
+  /// 생성 스프라이트를 빌보드 자리에. 중앙 정사각 크롭(비정사각 stretch 방지) + 외곽 라인 floor.
   void _drawArtImage(Canvas canvas, ui.Image img, Offset center, double r) {
+    final w = img.width.toDouble(), h = img.height.toDouble();
+    final side = w < h ? w : h; // 중앙 정사각 크롭
+    final src = Rect.fromLTWH((w - side) / 2, (h - side) / 2, side, side);
     final dst = Rect.fromCenter(center: center, width: r * 2, height: r * 2);
-    final src =
-        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
+    canvas.drawCircle(
+        center,
+        r * 1.02,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = Colors.black.withValues(alpha: 0.5)); // 외곽 floor
     canvas.drawImageRect(img, src, dst, Paint());
   }
 

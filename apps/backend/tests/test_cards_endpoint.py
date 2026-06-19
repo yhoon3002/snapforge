@@ -1,43 +1,45 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
 import app.routers.cards as cards_mod
+from app.core.db import get_session
 from app.main import app
 
 
 @pytest.fixture
 def client(monkeypatch):
-    async def fake_generate(photo_bytes, media_type):
-        return {"name": "테스트", "element": "metal",
-                "attack": 25, "health": 25, "speed": 25, "special": 25,
-                "effect": "none", "rarity": "common", "spriteBase64": "QQ=="}
-    monkeypatch.setattr(cards_mod, "generate_card", fake_generate)
-    return TestClient(app)
+    async def fake_recognize(session, data, mt, *, force=False):
+        return {"status": "miss", "canonicalKey": "banana",
+                "card": {"name": "테스트", "element": "metal", "attack": 25,
+                         "health": 25, "speed": 25, "special": 25,
+                         "effect": "none", "rarity": "common"}}
+    async def fake_art(session, data, recog, *, force=False):
+        return {"card": {**recog, "spriteBase64": "QQ=="}}
+    monkeypatch.setattr(cards_mod, "recognize", fake_recognize)
+    monkeypatch.setattr(cards_mod, "generate_art", fake_art)
+    app.dependency_overrides[get_session] = lambda: None
+    c = TestClient(app)
+    yield c
+    app.dependency_overrides.clear()
 
 
-def test_generate_endpoint_returns_card(client):
-    resp = client.post("/api/v1/cards/generate-from-photo",
-                       files={"photo": ("p.jpg", b"\xff\xd8fakejpeg", "image/jpeg")})
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["attack"] + body["health"] + body["speed"] + body["special"] == 100
-    assert body["spriteBase64"]
+def test_recognize_miss(client):
+    r = client.post("/api/v1/cards/recognize",
+                    files={"photo": ("p.jpg", b"\xff\xd8x", "image/jpeg")})
+    assert r.status_code == 200
+    b = r.json()
+    assert b["status"] == "miss" and b["canonicalKey"] == "banana"
+    assert b["card"]["spriteBase64"] is None
 
 
-def test_empty_photo_400(client):
-    resp = client.post("/api/v1/cards/generate-from-photo",
-                       files={"photo": ("p.jpg", b"", "image/jpeg")})
-    assert resp.status_code == 400
-
-
-def test_upstream_failure_502_generic_detail(monkeypatch):
-    async def boom(photo_bytes, media_type):
-        raise RuntimeError("claude down")
-    monkeypatch.setattr(cards_mod, "generate_card", boom)
-    resp = TestClient(app).post(
-        "/api/v1/cards/generate-from-photo",
-        files={"photo": ("p.jpg", b"\xff\xd8x", "image/jpeg")})
-    assert resp.status_code == 502
-    # 본문에 raw 예외/업스트림 메시지 미노출(원인은 서버 로그에만)
-    assert "claude down" not in resp.json()["detail"]
-    assert resp.json()["detail"] == "card generation failed"
+def test_generate_art(client):
+    recog = {"name": "테스트", "element": "metal", "attack": 25, "health": 25,
+             "speed": 25, "special": 25, "effect": "none", "rarity": "common",
+             "canonicalKey": "banana"}
+    r = client.post("/api/v1/cards/generate-art",
+                    files={"photo": ("p.jpg", b"\xff\xd8x", "image/jpeg")},
+                    data={"recognition": json.dumps(recog)})
+    assert r.status_code == 200
+    assert r.json()["spriteBase64"] == "QQ=="

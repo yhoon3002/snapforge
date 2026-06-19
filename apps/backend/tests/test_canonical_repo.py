@@ -1,0 +1,60 @@
+import pytest
+
+from app.services import canonical_repo as repo
+
+pytestmark = pytest.mark.asyncio
+
+_CARD = {"name": "바나나", "element": "organic", "attack": 40, "health": 30,
+         "speed": 20, "special": 10, "effect": "explode", "rarity": "epic"}
+
+
+async def test_insert_then_get(session):
+    vals = repo.card_to_values(_CARD, key="banana", source_b64="src", degraded=False)
+    vals["sprite_base64"] = "spr"
+    item = await repo.upsert(session, values=vals, force=False)
+    got = await repo.get_by_key(session, "banana")
+    assert got is not None and got.canonical_key == "banana"
+    assert repo.item_to_card(got)["name"] == "바나나"
+    assert repo.item_to_card(got)["effect"] == "explode"
+
+
+async def test_on_conflict_do_nothing_returns_winner(session):
+    vals = repo.card_to_values(_CARD, key="banana", source_b64="s", degraded=False)
+    vals["sprite_base64"] = "first"
+    await repo.upsert(session, values=vals, force=False)
+    vals2 = dict(vals)
+    vals2["sprite_base64"] = "second"
+    item = await repo.upsert(session, values=vals2, force=False)
+    assert item.sprite_base64 == "first"
+
+
+async def test_force_overwrites(session):
+    vals = repo.card_to_values(_CARD, key="banana", source_b64="s", degraded=False)
+    vals["sprite_base64"] = "old"
+    await repo.upsert(session, values=vals, force=False)
+    vals2 = dict(vals)
+    vals2["sprite_base64"] = "new"
+    item = await repo.upsert(session, values=vals2, force=True)
+    assert item.sprite_base64 == "new"
+
+
+async def test_delete_and_bump(session):
+    vals = repo.card_to_values(_CARD, key="banana", source_b64="s", degraded=False)
+    item = await repo.upsert(session, values=vals, force=False)
+    await repo.bump_capture(session, item)
+    assert (await repo.get_by_key(session, "banana")).capture_count == 2
+    assert await repo.delete_by_key(session, "banana") is True
+    assert await repo.get_by_key(session, "banana") is None
+
+
+async def test_force_preserves_capture_and_created_at(session):
+    vals = repo.card_to_values(_CARD, key="banana", source_b64="s", degraded=False)
+    item = await repo.upsert(session, values=vals, force=False)
+    await repo.bump_capture(session, item)
+    created = (await repo.get_by_key(session, "banana")).created_at
+    vals2 = repo.card_to_values(_CARD, key="banana", source_b64="s2", degraded=True)
+    await repo.upsert(session, values=vals2, force=True)
+    got = await repo.get_by_key(session, "banana")
+    assert got.capture_count == 2      # 보존
+    assert got.created_at == created    # 보존
+    assert got.degraded is True         # 갱신

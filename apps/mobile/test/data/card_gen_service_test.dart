@@ -21,4 +21,15 @@ void main() {
     expect(c.artBytes, isNotNull);
     expect(utf8.decode(c.artBytes!), 'hello'); // base64 디코드
   });
+
+  test('recognize 응답 파싱: hit + card', () {
+    final hit = parseRecognize(jsonDecode('''
+      {"status":"hit","canonicalKey":"banana",
+       "card":{"name":"바나나","element":"organic","attack":40,"health":30,
+       "speed":20,"special":10,"effect":"explode","rarity":"epic",
+       "spriteBase64":"aGVsbG8="}}''') as Map<String, dynamic>);
+    expect(hit.status, 'hit');
+    expect(hit.card.artBytes, isNotNull);
+    expect(hit.canonicalKey, 'banana');
+  });
 }
