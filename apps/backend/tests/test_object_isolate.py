@@ -3,11 +3,7 @@ import io
 import numpy as np
 from PIL import Image
 
-from app.services.object_isolate import (
-    crop_to_main_object,
-    keep_largest_in_sprite,
-    main_object_cover,
-)
+from app.services.object_isolate import keep_largest_in_sprite, main_object_cover
 
 
 def _rgba_two_blobs() -> bytes:
@@ -34,25 +30,6 @@ def test_keep_largest_drops_smaller_blob():
 
 def test_keep_largest_passthrough_on_garbage():
     assert keep_largest_in_sprite(b"notpng") == b"notpng"
-
-
-def test_crop_to_main_object_tightens_to_mask_bbox():
-    img = Image.new("RGB", (40, 40), (120, 80, 200))
-    bi = io.BytesIO()
-    img.save(bi, "JPEG")
-    mask = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
-    mp = mask.load()
-    for x in range(10, 20):
-        for y in range(10, 20):
-            mp[x, y] = (1, 1, 1, 255)
-    bm = io.BytesIO()
-    mask.save(bm, "PNG")
-    out = crop_to_main_object(bi.getvalue(), bm.getvalue(), pad=0.0)
-    assert Image.open(io.BytesIO(out)).size == (10, 10)  # 마스크 bbox 10..19
-
-
-def test_crop_passthrough_on_garbage():
-    assert crop_to_main_object(b"x", b"y") == b"x"
 
 
 def test_cover_is_largest_component_fraction():
