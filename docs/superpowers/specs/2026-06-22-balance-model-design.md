@@ -35,32 +35,38 @@ def normalize_card(draft):
     ...
 ```
   (`_axes_to_n`은 현 `_axes_to_100`을 total·축수 파라미터화. 제약 반올림·클램프 로직 재사용.)
+- **none special 바닥값 = `_MIN_AXIS`(10)** (리뷰 #3 확인): 축-최소 불변([10,70] 클램프)과 일관. `special=0`은 축-최소 규칙 위반이라 안 씀 — none은 special에 10을 "낭비"하고 나머지 98을 전투 3축에 분배(총 108).
 - **CLAUDE.md "스탯 총량 100 고정" 규칙 완화**: "효과 카드=100, none=108". 권위자(유저) 승인된 의도적 변경 — CLAUDE.md 갱신 필요(§9).
 
 ## 4. 코스트 — 스탯 파생 결정적 룰북
 ### 4.1 공식 (1–9)
 ```
-CV  = attack + health + 0.5*speed + 0.2*special    # 전투 위협도: 공격·체력 풀, 속도 절반, 특수 낮음
+w_sp = 0.4 if effect != "none" else 0.2          # 효과카드: special=효과 위력 → 가중↑(위력만큼 비쌈)
+CV   = attack + health + 0.5*speed + w_sp*special  # 전투 위협도 + 효과 위력
 cost_raw = 1 + 8 * (CV - CV_MIN) / (CV_MAX - CV_MIN)  # 1~9 선형
 cost = clamp(round(cost_raw + effect_bump[effect]), 1, 9)
 
-CV_MIN = 39, CV_MAX = 87        # 100예산·축[10,70] 클램프의 이론적 CV 범위
-effect_bump = {explode: 1, shield: 1, healAura: 0, none: 0}   # 즉발(on-death/on-deploy) 효과 가산
+CV_MIN = 39, CV_MAX = 95          # 고정 앵커(핫튠). 효과카드 special가중 0.4 기준 실현 CV 근사
+effect_bump = {explode: 1, shield: 1, healAura: 0, none: 0}   # flat 즉발(on-death/on-deploy) 가산
 ```
-- **공격+체력 가중↑, 속도 중간, 특수 낮게** + 즉발 효과 +1 = 유저 명세 그대로. **상수 노출(핫튠).**
-- none(108 예산)은 CV가 CV_MAX 초과 가능 → clamp(9). 의도(스탯 beefy=비쌈).
-- **이중과금 제거**: 특수는 *효과 위력*만(스탯 축), 코스트는 *전투 프로필*만. 레어도는 코스트에서 빠짐.
+- **공격+체력 가중↑, 속도 중간** + **효과카드 special 가중 0.4**(none은 0.2) → 큰 효과(고-special)가 위력만큼 비싸짐: 전엔 70-special healAura가 CV 39→**cost 1로 거의 공짜**였으나, 이제 CV 53→**cost 3**. flat 즉발 +1은 explode/shield. **상수 노출(핫튠).**
+- 고정 앵커(39/95)라 실효 범위 ≈ **3–9**: 모든 카드가 100예산=최소한의 가치 → **cost 1–2 "싼 바닐라" 없음**(의도된 정체성, §4.2). beefy 전위 → clamp 9.
+- **이중과금 제거(원래 목표)**: 효과 비용은 **cost 단일 경로**로만 — *레어도→덱코스트* 별도 페널티 삭제(레어도=코스메틱). special은 효과 위력을 나타내고 cost 공식이 그 위력을 직접 가격에 반영(별도 레어도 가산 없음). 단일 출처(스탯)에서 cost 결정.
 
-### 4.2 worked examples
-| 카드 | 스탯(a/h/s/sp) | effect | CV | cost |
-|---|---|---|---|---|
-| 글래스 딜러 | 70/10/10/10 | none | 87 | 9 |
-| 탱커 | 10/70/10/10 | shield | 87 | clamp(9+1)=9 |
-| 스피드 | 10/10/70/10 | none | 57 | 4 |
-| 서포트 | 10/10/10/70 | healAura | 39 | 1 |
-| 밸런스 | 25/25/25/25 | none | 67.5 | 6 |
-| 폭발 브루저 | 40/30/20/10 | explode | 82 | clamp(8+1)=9 |
-→ 묵직한 전위 8–9, 밸런스 6, 스피드 4, 순수 서포트 1–2. 실시간 페이싱 차별화 확보.
+### 4.2 worked examples (w_sp 조건부, CV_MIN=39·CV_MAX=95)
+| 카드 | 스탯 a/h/s/sp | effect | w_sp | CV | cost |
+|---|---|---|---|---|---|
+| 힐 서포트 | 10/10/10/70 | healAura | 0.4 | 53 | **3** |
+| 폭발 서포트 | 10/10/10/70 | explode | 0.4 | 53 | 4 (+1) |
+| 실드 스피드 | 10/10/70/10 | shield | 0.4 | 59 | 5 (+1) |
+| 밸런스 효과 | 25/25/25/25 | shield | 0.4 | 72.5 | 7 (+1) |
+| 폭발 브루저 | 40/30/20/10 | explode | 0.4 | 84 | 8 (+1) |
+| 탱커 | 10/70/10/10 | shield | 0.4 | 89 | 9 (+1, clamp) |
+| none 스피드 | 18/10/70/10 | none | 0.2 | 65 | 5 |
+| none 밸런스 | 33/33/32/10 | none | 0.2 | 84 | 7 |
+| none 글래스 | 70/18/10/10 | none | 0.2 | 95 | 9 |
+
+→ 가장 싼 건 고-special **효과 서포트(3–5)**, **none은 항상 ≥5**(special=10 고정·전투 재분배 → "싼 바닐라 없음"=의도된 정체성, 리뷰 #2), beefy/전위 → 9. 70-special 효과가 더 이상 공짜(1) 아님(→3). 실시간 페이싱 차별화 확보. (none 카드는 총 108 예산 — §3.)
 
 ### 4.3 어디 사는가 (단일 정의, 양쪽 미러)
 - **Dart**(라이브 critical): `costFromStats(attack, health, speed, special, effect)` → `game_models.dart`, `deckCostForRarity` **대체**. `OwnedCard.deckCost => costFromStats(...)`. 덱예산(`deck_logic`) + 배틀(`unit_adapter`→`UnitSpec.cost`)이 자동으로 새 cost 사용(단일 출처 유지).
