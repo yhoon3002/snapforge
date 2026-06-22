@@ -49,4 +49,14 @@ void main() {
     expect(r.card, isNull);
     expect(r.message, isNotNull);
   });
+
+  test('recognize 파싱: description이 raw에 실려 왕복', () {
+    final r = parseRecognize(jsonDecode('''
+      {"status":"miss","canonicalKey":"banana","description":"yellow banana",
+       "card":{"name":"바나나","element":"organic","attack":40,"health":30,
+       "speed":20,"special":10,"effect":"explode","rarity":"epic"}}''')
+        as Map<String, dynamic>);
+    expect(r.description, 'yellow banana');
+    expect(r.raw['description'], 'yellow banana'); // generate-art 핸드오프
+  });
 }

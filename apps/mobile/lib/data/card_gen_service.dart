@@ -71,14 +71,16 @@ class RecognitionResult {
   final OwnedCard? card; // retake면 null (hit/miss는 non-null)
   final String canonicalKey;
   final Map<String, dynamic> raw; // generate-art 핸드오프용
+  final String description; // 인식 영어 묘사(generate-art 라벨 t2i용)
   final String? message; // retake 안내문
   RecognitionResult(this.status, this.card, this.canonicalKey, this.raw,
-      {this.message});
+      {this.description = '', this.message});
 }
 
 RecognitionResult parseRecognize(Map<String, dynamic> j) {
   final status = j['status'] as String? ?? 'retake';
   final card = j['card'] as Map<String, dynamic>?;
+  final desc = j['description'] as String? ?? '';
   // 카드 없는 응답(retake, 또는 미래 error/nsfw 등)은 전부 retake로 안전 처리 →
   // capture_screen이 r.card!를 만지지 않고 라이브 복귀+안내한다.
   if (status == 'retake' || card == null) {
@@ -91,7 +93,9 @@ RecognitionResult parseRecognize(Map<String, dynamic> j) {
     status,
     ownedCardFromResponse(card, id: id),
     key,
-    {...card, 'canonicalKey': key}, // 빈문자 폴백 유지(null→백엔드 'none' 슬러그 오염 방지)
+    // 빈문자 폴백 유지(null→백엔드 'none' 슬러그 오염 방지) + description 핸드오프
+    {...card, 'canonicalKey': key, 'description': desc},
+    description: desc,
   );
 }
 
