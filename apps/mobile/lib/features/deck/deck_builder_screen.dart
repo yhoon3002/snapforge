@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../data/collection_store.dart';
 import '../../data/deck_store.dart';
 import '../../data/models/game_models.dart';
-import '../../data/mock/mock_data.dart';
 import '../../shared/card_widgets.dart';
 import 'deck_logic.dart';
 
@@ -21,6 +21,17 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   void initState() {
     super.initState();
     _draft = List.of(deckStore.activeDeck);
+    collectionStore.addListener(_onCollectionChanged); // 캡처 카드 추가 시 갱신
+  }
+
+  @override
+  void dispose() {
+    collectionStore.removeListener(_onCollectionChanged);
+    super.dispose();
+  }
+
+  void _onCollectionChanged() {
+    if (mounted) setState(() {});
   }
 
   // 카드 id로 식별(안정 고유 키).
@@ -49,6 +60,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     final used = deckBudget(_draft);
     final reason = deckSaveBlockReason(_draft);
     final overBudget = used > kDeckBudgetMax;
+    final collection = collectionStore.cards; // mock 시드 + 캡처 카드
 
     return Scaffold(
       appBar: AppBar(title: const Text('덱 편집'), backgroundColor: AppColors.bg),
@@ -61,7 +73,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Text(
-              '보유 카드 ${mockCollection.length}',
+              '보유 카드 ${collection.length}',
               style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.6), fontSize: 13),
             ),
@@ -75,9 +87,9 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                 crossAxisSpacing: 12,
                 childAspectRatio: 0.72,
               ),
-              itemCount: mockCollection.length,
+              itemCount: collection.length,
               itemBuilder: (context, i) {
-                final card = mockCollection[i];
+                final card = collection[i];
                 final selected = _inDraft(card);
                 final disabled = !selected && !_canAdd(card);
                 return _PickerCard(
