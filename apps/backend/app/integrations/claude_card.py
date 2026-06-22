@@ -16,12 +16,16 @@ _PROMPT = (
     '"element": "metal|organic|liquid|electronic|mineral", '
     '"attack": int, "health": int, "speed": int, "special": int, '
     '"effect": "explode|healAura|shield|none", '
-    '"description": "short ENGLISH visual description for art generation: color, '
-    'shape, distinctive features (e.g. black mechanical keyboard with RGB). 사실 묘사, 판타지 금지", '
-    '"canonical_key": "lowercase english singular common noun for the object '
-    'category, underscores, no brand/adjective/plural (e.g. banana, coffee_mug)"}\n'
+    '"description": "short ENGLISH GENERAL-FORM description of the object CATEGORY for art — '
+    'ignore flavor/brand/color/model/variant (e.g. \\"a tube of toothpaste\\", \\"a coffee mug\\"). '
+    '사실 묘사, 판타지 금지", '
+    '"canonical_key": "lowercase english singular common noun for the GENERAL object category — '
+    'ignore flavor/brand/color/model/variant (애플민트향 치약→toothpaste NOT apple_mint_toothpaste; '
+    '빨간 머그컵→coffee_mug). underscores, no plural"}\n'
     "스탯 4축은 합 100 근처로(서버가 재정규화). 물체의 의미에 맞는 원소·효과. "
     "effect는 반드시 네 값 중 하나. "
+    "canonical_key·description은 **범주 레벨**(같은 종류 물체=같은 카드 — 모든 치약=toothpaste): "
+    "맛·브랜드·색·모델 등 부차 속성은 무시하고 일반 물체 종류로만. "
     "effect는 물체 의미로 정확히 분류: explode=날카롭/위험/터질 것, shield=단단/보호/감싸는 것, "
     "healAura=음식·식물·치유, none=의미가 안 맞을 때. none도 흔하고 정상적인 결과다. "
     "어떤 한 값으로도 몰지 말 것(healAura로도 none으로도 쏠리지 말고 물체대로). "
