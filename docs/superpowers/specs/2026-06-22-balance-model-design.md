@@ -1,0 +1,120 @@
+# 밸런스 모델 재정비 — 설계
+
+> 브랜치: `feat/balance-model` (main에서). 큰 변경이라 설계 우선 → 리뷰 후 writing-plans.
+
+## 1. 목표 / 동기
+지금은 효과가 **두 번 과금**된다: 특수(special) 스탯 예산으로 위력 스케일 + 레어도(=효과등급)→덱코스트. 게다가 `none<shield<explode` 서열이 임의다. 새 모델은 **스탯·코스트·레어도 셋을 각기 깨끗한 단일 출처로 분리**한다.
+
+| 축 | 단일 출처 | 전투 영향 |
+|---|---|---|
+| **스탯**(전투 프로필) | 100 예산 4축(특수=효과 위력) | 전부 |
+| **코스트**(배치 에너지=덱 예산) | **스탯에서 결정적 계산**(룰북) | 페이싱 |
+| **레어도** | **물체 발견 희귀도**(Claude 추정) | **0**(코스메틱) |
+
+## 2. 결정(브레인스토밍)
+- **코스트 범위**: **1–9 정수**(CR식). energyMax=10이 1–9와 사실상 CR 경제와 동일 → energyMax 거의 그대로, 주로 `kDeckBudgetMax` 재튜닝.
+- **none 프리미엄**: **+8**(none 카드 스탯 총 108).
+- **레어도 추정**: **Claude 추정**(지금). `_EFFECT_RARITY` 제거.
+- **사실**(조사 완료): 배치-에너지(코스트 소비)는 **이미 구현됨** — `battle_sim.dart:105`(부족 시 배치 거부)·`:112`(차감), HUD 회색([battle_hud.dart](apps/mobile/lib/features/battle/render/battle_hud.dart)). 덱예산 cost와 배치 cost는 **동일값**(`OwnedCard.deckCost = deckCostForRarity` → `UnitSpec.cost`). 따라서 새 cost 함수가 **한 곳**에서 둘 다 바꾼다.
+
+## 3. 스탯 — none 프리미엄 (`card_normalize.py`)
+- 효과 카드: **100 고정**(현행).
+- **none 카드**: 특수 예산을 전투로 재분배 + **프리미엄 +8** → 총 **108**. 효과가 없는 대신 옵션-가치 보상. "절대 강자 없음" 유지(스탯 +8 ≈ 효과 가치).
+- 구현 스케치:
+```python
+_NONE_PREMIUM = 8
+def normalize_card(draft):
+    effect = draft.get("effect") if draft.get("effect") in _EFFECTS else "none"
+    if effect == "none":
+        # 특수 → 최소(효과 없으니 무의미), 나머지(100+8-10=98)를 공격/체력/속도에 재분배
+        a, h, s = _axes_to_n([draft.attack, draft.health, draft.speed],
+                             total=_TOTAL + _NONE_PREMIUM - _MIN_AXIS, n=3)
+        sp = _MIN_AXIS
+    else:
+        a, h, s, sp = _axes_to_100([...4축...])   # 현행 100 예산
+    ...
+```
+  (`_axes_to_n`은 현 `_axes_to_100`을 total·축수 파라미터화. 제약 반올림·클램프 로직 재사용.)
+- **CLAUDE.md "스탯 총량 100 고정" 규칙 완화**: "효과 카드=100, none=108". 권위자(유저) 승인된 의도적 변경 — CLAUDE.md 갱신 필요(§9).
+
+## 4. 코스트 — 스탯 파생 결정적 룰북
+### 4.1 공식 (1–9)
+```
+CV  = attack + health + 0.5*speed + 0.2*special    # 전투 위협도: 공격·체력 풀, 속도 절반, 특수 낮음
+cost_raw = 1 + 8 * (CV - CV_MIN) / (CV_MAX - CV_MIN)  # 1~9 선형
+cost = clamp(round(cost_raw + effect_bump[effect]), 1, 9)
+
+CV_MIN = 39, CV_MAX = 87        # 100예산·축[10,70] 클램프의 이론적 CV 범위
+effect_bump = {explode: 1, shield: 1, healAura: 0, none: 0}   # 즉발(on-death/on-deploy) 효과 가산
+```
+- **공격+체력 가중↑, 속도 중간, 특수 낮게** + 즉발 효과 +1 = 유저 명세 그대로. **상수 노출(핫튠).**
+- none(108 예산)은 CV가 CV_MAX 초과 가능 → clamp(9). 의도(스탯 beefy=비쌈).
+- **이중과금 제거**: 특수는 *효과 위력*만(스탯 축), 코스트는 *전투 프로필*만. 레어도는 코스트에서 빠짐.
+
+### 4.2 worked examples
+| 카드 | 스탯(a/h/s/sp) | effect | CV | cost |
+|---|---|---|---|---|
+| 글래스 딜러 | 70/10/10/10 | none | 87 | 9 |
+| 탱커 | 10/70/10/10 | shield | 87 | clamp(9+1)=9 |
+| 스피드 | 10/10/70/10 | none | 57 | 4 |
+| 서포트 | 10/10/10/70 | healAura | 39 | 1 |
+| 밸런스 | 25/25/25/25 | none | 67.5 | 6 |
+| 폭발 브루저 | 40/30/20/10 | explode | 82 | clamp(8+1)=9 |
+→ 묵직한 전위 8–9, 밸런스 6, 스피드 4, 순수 서포트 1–2. 실시간 페이싱 차별화 확보.
+
+### 4.3 어디 사는가 (단일 정의, 양쪽 미러)
+- **Dart**(라이브 critical): `costFromStats(attack, health, speed, special, effect)` → `game_models.dart`, `deckCostForRarity` **대체**. `OwnedCard.deckCost => costFromStats(...)`. 덱예산(`deck_logic`) + 배틀(`unit_adapter`→`UnitSpec.cost`)이 자동으로 새 cost 사용(단일 출처 유지).
+- **Backend**(권위/캐시): `conversion/rulebook.py` `compute_cost(...)` **동일 공식**(CLAUDE.md 미구현 룰북을 cost로 첫 구현). 결정적·순수. 캐시 카드 검증/후속 서버 권위용.
+- **파리티**: 같은 상수·공식. 공유 테스트 벡터(샘플 카드 N개 → 기대 cost)로 Dart·Python 양쪽 검증.
+
+### 4.4 경제 재튜닝(유저가 `battle_config`/`game_models`에서)
+- `energyMax=10`은 1–9 cost와 CR 등가 → **그대로 시작**.
+- `kDeckBudgetMax` 20 → **~28**(8장, cost 1–9: 평균 ~3.5 강제 → 싼 카드+소수 비싼 카드 트레이드오프). 시작값, 플레이로 튜닝.
+- `secondsPerEnergy`(regen) 페이싱은 유저 핫리로드 튜닝(테스트 무관).
+
+## 5. 레어도 — 효과에서 완전 분리 (코스메틱)
+- `rarity = _EFFECT_RARITY[effect]` **제거**. 대신 **Claude가 물체 발견 희귀도 추정** → `normalize_card`가 그대로 채택.
+- Claude 스키마에 `rarity` 추가:
+```
+"rarity": "estimate how common this object is in everyday life: common (everyday: spoon,
+mug, pen), rare (somewhat uncommon: telescope, drill), epic (unusual: antique, instrument),
+legendary (very rare/unique). 전투와 무관, 발견 희귀도만."
+```
+- `CardRarity` enum(common/rare/epic/legendary) **재사용**(모델 변경 0), 의미만 효과등급→발견희귀도. 전투/코스트 영향 0(코스메틱: 카드 테두리/이펙트). 첫 캡처 시 추정 → canonical 캐시 고정(같은 물체=같은 레어도).
+- A2 후속: 임베딩 밀도/capture_count로 추정 정교화 가능(지금은 Claude).
+
+## 6. 불변 (확인 — 무변경)
+스탯 분배 메커니즘(`_axes_to_*` 제약 반올림) · concept dedup(key) · name/key 분리 · 동시성 upsert · 효과 시스템(`sim/effects.dart`) · sim 결정성/purity.
+
+## 7. 마이그레이션 / 호환
+- **옛 캐시 카드**(rarity=효과티어, cost=레어도파생): 새 모델로 **재계산** 필요 → `reset_db` 또는 `?force=true`로 갱신. canonical 캐시에 cost를 *저장 안 함*(스탯에서 파생) → rarity만 캐시값 바뀜.
+- **모바일 mock 카드**(`mockCollection`): `deckCost`가 자동으로 `costFromStats`로 바뀜(스탯 기반). none mock의 프리미엄은 mock 스탯 작성값 그대로(정규화는 백엔드 경로) — mock 스탯이 100이면 그대로 동작, 필요 시 mock 일부 조정.
+- **concept-gen 브랜치와 머지 순서 의존성**: 둘 다 `claude_card._PROMPT`를 건드림(concept-gen=description+effect가이드 / balance=rarity 추정 필드). `card_normalize`는 concept-gen 무변경·balance 변경. **concept-gen 먼저 머지 → balance가 그 위에 rebase**(프롬프트 충돌 수동 병합: description+effect가이드+rarity 셋 다 유지). 설계는 concept-gen 머지 후를 가정.
+
+## 8. 테스트 (TDD)
+**백엔드**
+- `rulebook.compute_cost`: worked examples(§4.2) 정확 일치, clamp 경계(1·9), effect_bump, CV 단조성(공격·체력↑→cost↑).
+- `card_normalize`: none 프리미엄(총=108, special=min, 재분배 합 정확), 효과 카드 100 유지, rarity=Claude값 채택(효과 무관), `_EFFECT_RARITY` 제거 확인.
+- claude_card: rarity 필드 파싱(+fallback).
+**모바일**
+- `costFromStats`(Dart): worked examples 일치(백엔드 파리티 벡터), `deckCost`가 새 공식 사용.
+- `deck_logic`: 새 cost로 예산 계산, `kDeckBudgetMax` 갱신값.
+- 배틀: `unit_adapter` cost=costFromStats, `battle_sim` 배치 어포드 체크 새 cost로 동작(골든/배치 테스트 갱신).
+**파리티**: Dart·Python 공유 테스트 벡터(JSON or 문서) — 같은 입력→같은 cost.
+
+## 9. CLAUDE.md "변경 금지" 규칙 갱신 (권위자 승인 변경)
+이번 변경은 CLAUDE.md "절대 지켜야 할 게임 설계 규칙"을 *의도적으로* 수정한다 — 머지 시 CLAUDE.md 동시 갱신:
+- "스탯 총량 100 고정" → **"효과 카드=100, none 카드=108(프리미엄)"**.
+- "레어도 = 효과 등급(예산 불변), 강할수록 덱 코스트↑" → **"레어도 = 물체 발견 희귀도(코스메틱·전투0); 덱 코스트 = 스탯 파생(결정적 룰북) + 즉발 효과 가산"**.
+- "출력은 타입·스탯분배·효과·레어도 4가지" → 유지하되 레어도 의미 변경 명시.
+
+## 10. 범위 / 비범위
+- **범위**: cost 룰북(Dart+Python), none 프리미엄, rarity 디커플(Claude 추정), `_EFFECT_RARITY` 제거, `kDeckBudgetMax` 재튜닝, 배틀/덱 cost 배선, 테스트, CLAUDE.md.
+- **비범위(후속)**: 효과풀 확장(20개)·legendary 효과·강화 경제·매칭 버킷팅·레어도 코스메틱 비주얼(테두리/이펙트 렌더) — cost/rarity 분리만으로 충분, 비주얼은 별도.
+- **에너지 소비는 이미 구현**되어 있으므로 cost는 *계산 정의 + 배선*만 하면 라이브(추가 소비 구현 불필요).
+
+## 11. 리스크 / 노트
+- Dart·Python cost 공식 **동기화**가 깨지면 클라/서버 cost 불일치 → 공유 벡터 테스트로 가드.
+- 1–9 cost + 8장 덱에서 `kDeckBudgetMax`·regen 밸런스는 **플레이 튜닝** 필요(시작값 제공, 정답 아님).
+- none 프리미엄이 "100 고정" 철학을 깨므로 CLAUDE.md·마케팅 카피("스탯 100 고정") 정합성 확인.
+- rarity가 코스메틱化되면 기존 `deckCostForRarity`·rarity 기반 UI(RarityPill 등)는 표시 의미만 바뀜(코스트 표시는 cost로 교체).
