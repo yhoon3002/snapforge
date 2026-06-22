@@ -173,13 +173,13 @@ async def generate_art(session, photo_bytes, recognition, *, force=False):
 
 ## 10. 별개 이슈 #7 — effect/rarity 다양성 (같은 브랜치 작은 커밋)
 **근원**: `rarity = _EFFECT_RARITY[effect]`(파생)이고 Claude가 매번 `effect=healAura`로 수렴(프롬프트에 효과 선택 시맨틱 앵커 없음). 스탯은 `_axes_to_100`이라 무관.
-**수정**: `claude_card._PROMPT`(#4.1 description과 함께 손대는 김에)에 효과 선택 가이드:
+**수정**: `claude_card._PROMPT`(#4.1 description과 함께 손대는 김에)에 효과 선택 가이드. **효과를 강제하지 않는다**(none도 정상):
 ```
-effect 선택은 물체 의미로: explode=날카롭거나 위험/터질 것(가위·라이터·병),
-shield=단단/보호/감싸는 것(컵·케이스·책·가방), healAura=음식·식물·치유(바나나·화분·물병),
-none=뚜렷한 의미 없을 때. 무난하다고 healAura로 몰지 말 것.
+effect는 물체 의미로 정확히 분류: explode=날카롭/위험/터질 것, shield=단단/보호/감싸는 것,
+healAura=음식·식물·치유, none=의미가 안 맞을 때. none도 흔하고 정상적인 결과다.
+어떤 한 값으로도 몰지 말 것(healAura로도 none으로도 쏠리지 말고 물체대로).
 ```
-효과풀 3개라 다양성 상한 있음(풀 확장=별도 fast-follow). rarity는 파생이라 자동 다양화. legendary는 여전히 도달 불가(효과풀 확장 시 해소) — 이번 범위 아님.
+효과풀 3개라 다양성 상한 있음(풀 확장=별도 fast-follow). **이 브랜치는 효과 분류 프롬프트만 건드림** — `rarity = _EFFECT_RARITY[effect]`(파생) 구조·cost·stat은 그대로 둔다(레어도/코스트/스탯 재정비는 별도 `feat/balance-model`). rarity는 effect 다양화로 자동 다양화. legendary는 여전히 도달 불가(효과풀 확장 시 해소) — 이번 범위 아님.
 
 ## 11. 테스트 (TDD)
 **순수/유닛**
@@ -192,7 +192,7 @@ none=뚜렷한 의미 없을 때. 무난하다고 healAura로 몰지 말 것.
 **제거/교체**: 기존 img2img·crop 테스트(`crop_to_main_object`, 사진-fallback rung) 삭제/교체. `test_object_isolate`에서 crop 테스트 제거, cover·keep_largest 유지.
 
 ## 12. 리스크 / 노트
-- t2i 비용은 img2img와 유사. rembg는 MISS당 1회(생성 스프라이트)로 감소.
+- t2i 비용은 img2img와 유사. generate_art 내 rembg는 2→1회(크롭 마스크 제거), MISS 전체(게이트+생성 스프라이트)는 3→2회.
 - 모델 스왑(fast-sdxl↔Flux) 시 negative 동작 차이 — 상수 주석에 명시.
 - description/key 살균은 멀티유저 전 하드닝 표면(클라 payload 신뢰 못 함) — A2에서 Redis 토큰화와 함께.
 - 컨셉 생성이라 같은 key=같은(첫) 생성물 고정 — 의도(dedup). 옛 캐시(img2img 결과)는 `reset_db`/`force`로 갱신.
