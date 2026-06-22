@@ -12,7 +12,7 @@
 | **레어도** | **물체 발견 희귀도**(Claude 추정) | **0**(코스메틱) |
 
 ## 2. 결정(브레인스토밍)
-- **코스트 범위**: **1–9 정수**(CR식). energyMax=10이 1–9와 사실상 CR 경제와 동일 → energyMax 거의 그대로, 주로 `kDeckBudgetMax` 재튜닝.
+- **코스트 범위**: **1–9 정수**(CR식). 단 분포가 높게 뭉쳐(평균 ~7) `kDeckBudgetMax`~50 + `energyMax`/`regen`도 평균-7 페이싱에 재튜닝(§4.4).
 - **none 프리미엄**: **+8**(none 카드 스탯 총 108).
 - **레어도 추정**: **Claude 추정**(지금). `_EFFECT_RARITY` 제거.
 - **사실**(조사 완료): 배치-에너지(코스트 소비)는 **이미 구현됨** — `battle_sim.dart:105`(부족 시 배치 거부)·`:112`(차감), HUD 회색([battle_hud.dart](apps/mobile/lib/features/battle/render/battle_hud.dart)). 덱예산 cost와 배치 cost는 **동일값**(`OwnedCard.deckCost = deckCostForRarity` → `UnitSpec.cost`). 따라서 새 cost 함수가 **한 곳**에서 둘 다 바꾼다.
@@ -74,9 +74,10 @@ effect_bump = {explode: 1, shield: 1, healAura: 0, none: 0}   # flat 즉발(on-d
 - **파리티**: 같은 상수·공식. 공유 테스트 벡터(샘플 카드 N개 → 기대 cost)로 Dart·Python 양쪽 검증.
 
 ### 4.4 경제 재튜닝(유저가 `battle_config`/`game_models`에서)
-- `energyMax=10`은 1–9 cost와 CR 등가 → **그대로 시작**.
-- `kDeckBudgetMax` 20 → **~28**(8장, cost 1–9: 평균 ~3.5 강제 → 싼 카드+소수 비싼 카드 트레이드오프). 시작값, 플레이로 튜닝.
-- `secondsPerEnergy`(regen) 페이싱은 유저 핫리로드 튜닝(테스트 무관).
+**관측(기기 테스트)**: 고정 100예산 + none-항상-비쌈 때문에 cost 분포가 **높게 뭉침**(8장 평균 ~7, cost 1–4 "싼" 카드 ~3%). 예산/에너지는 평균-7에 맞춰 재튜닝(드롭 X):
+- `kDeckBudgetMax` 20 → **~50**(8장 평균 ~7 ≈ 56 → 살짝 아래로 **all-heavy 덱만 차단**하는 가벼운 레버, 대부분 덱 통과). 28은 빌드 불가였음(평균 ~55 초과).
+- `energyMax`/`regen`도 **평균-cost-7 페이싱**에 맞춰: 시작값 `energyMax`~14, `secondsPerEnergy`~2.0(7-cost 카드를 합리적 간격에 전개). 기기 핫리로드 튜닝.
+- (대안: 더 많은 싼 카드를 원하면 §4.1 CV 앵커[39/95]를 낮춰 분포를 펴기 — 이번은 예산/에너지 레버 선택.)
 
 ## 5. 레어도 — 효과에서 완전 분리 (코스메틱)
 - `rarity = _EFFECT_RARITY[effect]` **제거**. 대신 **Claude가 물체 발견 희귀도 추정** → `normalize_card`가 그대로 채택.

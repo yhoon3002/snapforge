@@ -88,21 +88,28 @@ int get deckCost => costFromStats(attack, health, speed, special, effect);
 
 ---
 
-## Task 2: 덱 예산 재튜닝 + 배틀 cost 배선 확인
+## Task 2: 덱 예산 + 에너지 재튜닝 + 배틀 cost 배선 확인
 
-**Files:** Modify `apps/mobile/lib/data/models/game_models.dart`(`kDeckBudgetMax`), 갱신 `test/battle/unit_adapter_test.dart`·`test/deck_*`
+> 기기 테스트: cost 분포가 높게 뭉침(8장 평균 ~7, 싼 카드 ~3%). 예산/에너지를 평균-7에 맞춤(§4.4).
 
-- [ ] **Step 1: 테스트 갱신** — `unit_adapter_test.dart`의 `cost=deckCostForRarity(rarity)` 단언을 `cost=costFromStats(...)`로. `deck_logic`/`deck_store` 테스트의 예산 기대값을 새 cost·`kDeckBudgetMax=28`로 재계산. (배틀 `battle_sim_deploy_test` 등에서 카드 cost 의존 단언이 있으면 새 값으로 갱신.)
+**Files:** Modify `apps/mobile/lib/data/models/game_models.dart`(`kDeckBudgetMax`), `apps/mobile/lib/features/battle/sim/battle_config.dart`(`energyMax`/`secondsPerEnergy`), 갱신 `test/battle/unit_adapter_test.dart`·`test/deck_*`
+
+- [ ] **Step 1: 테스트 갱신** — `unit_adapter_test.dart`의 `cost=deckCostForRarity(rarity)` 단언을 `cost=costFromStats(...)`로. `deck_logic`/`deck_store` 테스트의 예산 기대값을 새 cost·`kDeckBudgetMax=50`로 재계산. (배틀 `battle_sim_deploy_test` 등 cost 의존 단언이 있으면 새 값으로 갱신.)
 
 - [ ] **Step 2: 구현** `game_models.dart` `kDeckBudgetMax`:
 ```dart
-const int kDeckBudgetMax = 28; // 8장, cost 1~9: 평균 ~3.5 강제(싼 카드+소수 비싼). 플레이 튜닝값.
+const int kDeckBudgetMax = 50; // 8장 평균 ~7 ≈ 56 → 살짝 아래로 all-heavy 덱만 차단(가벼운 레버). 기기 튜닝값.
+```
+`battle_config.dart` 에너지(평균-7 페이싱 시작값, 핫리로드 튜닝):
+```dart
+static const double energyMax = 14.0;       // 1~9 cost·평균 7에 맞춰(was 10)
+static const double secondsPerEnergy = 2.0;  // 7-cost를 합리적 간격에(was 2.7)
 ```
 `unit_adapter.dart`는 `cost: c.deckCost` 그대로 → 자동으로 새 cost 사용(변경 불필요, 확인만).
 
-- [ ] **Step 3: Run → pass** `cd apps/mobile && flutter test` (전체). 실패 단언은 새 cost로 보정.
+- [ ] **Step 3: Run → pass** `cd apps/mobile && flutter test` (전체). 실패 단언은 새 cost/budget로 보정. (energy 상수는 config 파생이라 골든 영향 가능 — 확인.)
 
-- [ ] **Step 4: Commit** `git commit -am "feat(balance): kDeckBudgetMax 28 재튜닝 + 배틀/덱 새 cost 배선"`
+- [ ] **Step 4: Commit** `git commit -am "feat(balance): kDeckBudgetMax 50 + energyMax/regen 평균-7 재튜닝 + 새 cost 배선"`
 
 ---
 
@@ -269,7 +276,7 @@ _RARITIES = {"common", "rare", "epic", "legendary"}
 - [ ] **Step 3: CLAUDE.md "변경 금지 규칙" 갱신**(설계 §9):
   - "스탯 총량 100 고정" → "효과 카드=100, none=108(프리미엄)".
   - "레어도=효과 등급, 강할수록 덱 코스트↑" → "레어도=물체 발견 희귀도(코스메틱·전투0); 덱 코스트=스탯 파생 룰북(`conversion/rulebook`/`costFromStats`)+즉발 효과 가산".
-  - cost·rarity·rulebook 위치 + `kDeckBudgetMax=28` 반영.
+  - cost·rarity·rulebook 위치 + `kDeckBudgetMax=50`·`energyMax=14`/`secondsPerEnergy=2.0` 반영.
 - [ ] **Step 4: Commit** `git commit -am "docs: CLAUDE.md balance-model 반영(규칙 갱신)"`
 
 ---
