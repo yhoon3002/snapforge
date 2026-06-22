@@ -35,13 +35,14 @@ class _Item:
         self.bumped = False
 
 
-def _patch(monkeypatch, *, hit_key=None, claude=None, fal_img=b"", rembg=b""):
+def _patch(monkeypatch, *, hit_key=None, claude=None, gen=b"", rembg=b""):
     repo = _FakeRepo(existing=hit_key)
     monkeypatch.setattr(cp, "repo", _RepoFacade(repo))
     monkeypatch.setattr(cp, "draft_card_from_photo",
-                        _afn(claude or {**_RECOG, "canonical_key": "banana"}))
+                        _afn(claude or {**_RECOG, "canonical_key": "banana",
+                                        "description": "yellow banana"}))
     monkeypatch.setattr(cp, "normalize_to_jpeg", lambda b: b"jpeg")
-    monkeypatch.setattr(cp, "characterize", _afn(fal_img))
+    monkeypatch.setattr(cp, "generate", _afn(gen))
     monkeypatch.setattr(cp, "remove_background", _afn(rembg))
     return repo
 
@@ -116,7 +117,7 @@ async def test_recognize_retake_when_no_main_object(monkeypatch):
 
 async def test_generate_art_valid_caches_not_degraded(monkeypatch):
     from tests.test_sprite_validate import _varied_rgba
-    repo = _patch(monkeypatch, fal_img=_varied_rgba(0.5), rembg=_varied_rgba(0.4))
+    repo = _patch(monkeypatch, gen=_varied_rgba(0.5), rembg=_varied_rgba(0.4))
     out = await cp.generate_art(None, b"p", {**_RECOG, "canonicalKey": "banana"})
     assert repo.upserted and repo.upserted[-1]["degraded"] is False
     assert out["card"]["spriteBase64"]
@@ -132,7 +133,33 @@ async def test_generate_art_rembg_not_removed_falls_to_degraded(monkeypatch):
             for y in range(32):
                 px[x, y] = ((x*7+seed) % 256, (y*11) % 256, (x+y) % 256, 255)
         b = io.BytesIO(); im.save(b, "PNG"); return b.getvalue()
-    repo = _patch(monkeypatch, fal_img=opaque(1), rembg=opaque(2))
+    repo = _patch(monkeypatch, gen=opaque(1), rembg=opaque(2))
     out = await cp.generate_art(None, b"p", {**_RECOG, "canonicalKey": "banana"})
     assert repo.upserted and repo.upserted[-1]["degraded"] is True
     assert out["card"]["spriteBase64"]
+
+
+async def test_recognize_empty_key_retakes(monkeypatch):
+    # Claude가 canonical_key 못 줌 → retake (생성 안 감)
+    repo = _patch(monkeypatch, claude={**_RECOG, "canonical_key": "", "description": "x"})
+    out = await cp.recognize(None, b"p", "image/jpeg")
+    assert out["status"] == "retake"
+    assert out["card"] is None and out["canonicalKey"] == ""
+
+
+async def test_recognize_miss_carries_description(monkeypatch):
+    _patch(monkeypatch)
+    out = await cp.recognize(None, b"p", "image/jpeg")
+    assert out["status"] == "miss"
+    assert out["description"] == "yellow banana"
+
+
+async def test_generate_placeholder_when_all_attempts_fail(monkeypatch):
+    # generate가 매번 raise → placeholder(null, uncacheable)
+    repo = _patch(monkeypatch)
+    async def boom(*a, **k): raise RuntimeError("fal down")
+    monkeypatch.setattr(cp, "generate", boom)
+    out = await cp.generate_art(None, b"p", {**_RECOG, "canonicalKey": "banana",
+                                             "description": "x"})
+    assert out["card"]["spriteBase64"] is None
+    assert repo.upserted == []   # uncacheable → 캐시 안 함
