@@ -139,6 +139,28 @@ async def test_generate_art_rembg_not_removed_falls_to_degraded(monkeypatch):
     assert out["card"]["spriteBase64"]
 
 
+async def test_generate_rembg_failure_degrades_not_502(monkeypatch):
+    # 생성 후 rembg가 raise해도 502 금지 → degraded(gen 불투명)로 폴백.
+    from PIL import Image
+    import io
+    im = Image.new("RGBA", (32, 32))
+    px = im.load()
+    for x in range(32):
+        for y in range(32):
+            px[x, y] = ((x * 7) % 256, (y * 11) % 256, (x + y) % 256, 255)
+    b = io.BytesIO(); im.save(b, "PNG")
+    repo = _patch(monkeypatch, gen=b.getvalue())
+
+    async def boom(*a, **k):
+        raise RuntimeError("rembg down")
+    monkeypatch.setattr(cp, "remove_background", boom)
+
+    out = await cp.generate_art(None, b"p",
+                                {**_RECOG, "canonicalKey": "banana", "description": "x"})
+    assert out["card"]["spriteBase64"]                       # 502 아님, 카드 나옴
+    assert repo.upserted and repo.upserted[-1]["degraded"] is True
+
+
 async def test_recognize_empty_key_retakes(monkeypatch):
     # Claude가 canonical_key 못 줌 → retake (생성 안 감)
     repo = _patch(monkeypatch, claude={**_RECOG, "canonical_key": "", "description": "x"})

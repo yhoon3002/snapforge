@@ -74,8 +74,14 @@ async def _generate_sprite(canonical_key: str, description: str) -> tuple:
         except Exception:
             logger.exception("generate_art: t2i attempt %d FAILED (fal error)", attempt)
             continue
-        sprite = keep_largest_in_sprite(await remove_background(gen))
-        if validate_sprite(sprite, require_alpha=True):
+        try:
+            sprite = keep_largest_in_sprite(await remove_background(gen))
+        except Exception:
+            # rembg(또 다른 fal 콜)가 실패해도 502 금지 — clean만 건너뛰고
+            # 아래 degraded(gen, 불투명)로 폴백(사다리 no-hard-fail 의도 유지).
+            logger.warning("generate_art: rembg failed (attempt %d) → degraded 폴백", attempt, exc_info=True)
+            sprite = None
+        if sprite is not None and validate_sprite(sprite, require_alpha=True):
             logger.info("generate_art: tier=clean (attempt %d)", attempt)
             return base64.standard_b64encode(sprite).decode(), False, True
         if validate_sprite(gen, require_alpha=False):
