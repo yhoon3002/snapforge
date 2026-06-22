@@ -12,11 +12,12 @@ from app.main import app
 def client(monkeypatch):
     async def fake_recognize(session, data, mt, *, force=False):
         return {"status": "miss", "canonicalKey": "banana",
+                "description": "yellow banana",
                 "card": {"name": "테스트", "element": "metal", "attack": 25,
                          "health": 25, "speed": 25, "special": 25,
                          "effect": "none", "rarity": "common"}}
     async def fake_art(session, data, recog, *, force=False):
-        return {"card": {**recog, "spriteBase64": "QQ=="}}
+        return {"card": {**recog, "spriteBase64": None}}
     monkeypatch.setattr(cards_mod, "recognize", fake_recognize)
     monkeypatch.setattr(cards_mod, "generate_art", fake_art)
     app.dependency_overrides[get_session] = lambda: None
@@ -31,6 +32,7 @@ def test_recognize_miss(client):
     assert r.status_code == 200
     b = r.json()
     assert b["status"] == "miss" and b["canonicalKey"] == "banana"
+    assert b["description"] == "yellow banana"
     assert b["card"]["spriteBase64"] is None
 
 
@@ -52,12 +54,11 @@ def test_recognize_retake(monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_generate_art(client):
+def test_generate_art_placeholder_null_sprite(client):
     recog = {"name": "테스트", "element": "metal", "attack": 25, "health": 25,
              "speed": 25, "special": 25, "effect": "none", "rarity": "common",
-             "canonicalKey": "banana"}
+             "canonicalKey": "banana", "description": "x"}
     r = client.post("/api/v1/cards/generate-art",
                     files={"photo": ("p.jpg", b"\xff\xd8x", "image/jpeg")},
                     data={"recognition": json.dumps(recog)})
-    assert r.status_code == 200
-    assert r.json()["spriteBase64"] == "QQ=="
+    assert r.status_code == 200 and r.json()["spriteBase64"] is None

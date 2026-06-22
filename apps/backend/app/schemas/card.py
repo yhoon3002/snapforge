@@ -19,6 +19,7 @@ class RecognizeResponse(BaseModel):
     status: str                          # "hit" | "miss" | "retake"
     card: Optional[CardPayload] = None   # retake엔 없음
     canonicalKey: str = ""
+    description: str = ""                 # 아트 생성용 영어 묘사(generate-art 핸드오프)
     message: Optional[str] = None        # retake 안내문
 
 
@@ -32,3 +33,4 @@ class RecognitionInput(BaseModel):
     effect: str
     rarity: str
     canonicalKey: str = ""
+    description: str = ""

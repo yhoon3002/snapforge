@@ -28,6 +28,7 @@ async def recognize_endpoint(photo: UploadFile = File(...), force: bool = False,
     return RecognizeResponse(status=out["status"],
                              card=CardPayload(**card) if card else None,
                              canonicalKey=out.get("canonicalKey", ""),
+                             description=out.get("description", ""),
                              message=out.get("message"))
 
 
