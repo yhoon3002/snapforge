@@ -1,52 +1,67 @@
-"""사진 → fal img2img(물체 자체를 판타지화) → PNG bytes. (fal_client는 호출 시 지연 임포트)"""
+"""인식 라벨(canonical_key+description) → fal text→image(물체가 살아난 크리처) → PNG bytes.
+(fal_client는 호출 시 지연 임포트. 이미지 입력 없음 — 순수 t2i.)"""
 from __future__ import annotations
 
-import base64
+import re
 
 import httpx
 
-# ── 판타지화 튜닝 상수(값만 바꿔 반복) ─────────────────────────────
-# 모델: SDXL img2img — strength·prompt·negative_prompt 모두 지원.
-# (직전엔 fal-ai/flux/dev/image-to-image였으나 FLUX dev는 negative_prompt 미지원이라 교체.
-#  FLUX로 되돌리려면 아래 모델만 바꾸면 됨 — 단 그땐 NEGATIVE_PROMPT는 무시됨.)
-IMG2IMG_MODEL = "fal-ai/fast-sdxl/image-to-image"
-IMG2IMG_STRENGTH = 0.82  # 높을수록 원본에서 더 멀어짐(더 변형). 0~1. fal 파라미터명 = "strength".
-# 의도: *물체 자체*를 판타지 아티팩트로 변형(별도 캐릭터/생물을 그리지 않게).
-# {object} = 인식된 canonical_key(언더스코어→공백). "creature/character/portrait" 류 금지.
-STYLE_TEMPLATE = (
-    "epic fantasy magical {object}, ornate enchanted {object}, "
-    "glowing arcane runes, mystical fantasy artifact, intricate ornamentation, "
-    "dramatic cinematic lighting, vibrant, stylized fantasy game art, "
-    "centered, plain background"
+# ── t2i 튜닝 상수(값만 바꿔 반복) ─────────────────────────────────
+T2I_MODEL = "fal-ai/fast-sdxl"          # 기본: negative_prompt 작동
+# T2I_MODEL = "fal-ai/flux/dev"          # 대안: 고품질이나 negative 무시 → 회피문구 positive로
+NUM_INFERENCE_STEPS = 30
+IMAGE_SIZE = "square_hd"
+# {object}=canonical_key(슬러그→공백), {description}=Claude 영어 묘사.
+# creature-ness를 {object}에 앵커 → 별도 크리처 ✗, 생명 없는 물체 ✗.
+CREATURE_TEMPLATE = (
+    "living fantasy creature in the form of a {object} ({description}), "
+    "animate {object} monster, anthropomorphic, with eyes, brought to life, "
+    "ornate, glowing magical aura, stylized fantasy game art, "
+    "centered full body, plain background"
 )
-GENERIC_OBJECT = "object"  # canonical_key 없을 때 폴백
+CREATURE_TEMPLATE_NO_DESC = (  # description 없을 때 빈 괄호 방지
+    "living fantasy creature in the form of a {object}, animate {object} monster, "
+    "anthropomorphic, with eyes, brought to life, ornate, glowing magical aura, "
+    "stylized fantasy game art, centered full body, plain background"
+)
 NEGATIVE_PROMPT = (
-    "creature, character, person, humanoid, figure, face, separate subject, "
-    "drawing on screen, screen content, "
-    "photo, photograph, photorealistic, realistic, 3d render, dull, flat, "
-    "blurry, text, watermark, multiple objects, cluttered background"
+    "photo, photograph, photorealistic, realistic, 3d render, "
+    "separate character, separate person, humanoid bystander, "
+    "lifeless plain object, inanimate, dull, flat, "
+    "text, watermark, multiple subjects, cluttered background"
 )
+GENERIC_OBJECT = "object"
 # ──────────────────────────────────────────────────────────────────
 
-
-def build_prompt(canonical_key: str | None) -> str:
-    """canonical_key를 prompt-friendly로(coffee_mug→'coffee mug') 템플릿에 주입."""
-    obj = (canonical_key or "").replace("_", " ").strip() or GENERIC_OBJECT
-    return STYLE_TEMPLATE.format(object=obj)
+_UNSAFE = re.compile(r"[{}\x00-\x1f]")
+_WS = re.compile(r"\s+")
 
 
-async def characterize(photo_bytes: bytes, media_type: str,
-                       canonical_key: str | None = None) -> bytes:
-    import fal_client  # 지연 임포트: FAL 미사용(①)일 땐 의존 불필요
+def _safe(s: str | None) -> str:
+    """프롬프트 주입/포맷 깨짐 방어: {}·제어문자 제거, 공백 collapse, 200자 캡."""
+    t = _UNSAFE.sub(" ", s or "")
+    return _WS.sub(" ", t).strip()[:200]
 
-    data_uri = f"data:{media_type};base64," + base64.standard_b64encode(photo_bytes).decode()
+
+def build_creature_prompt(canonical_key: str | None, description: str | None) -> str:
+    obj = _safe(canonical_key).replace("_", " ").strip() or GENERIC_OBJECT
+    desc = _safe(description)
+    tmpl = CREATURE_TEMPLATE if desc else CREATURE_TEMPLATE_NO_DESC
+    return tmpl.format(object=obj, description=desc)
+
+
+async def generate(canonical_key: str | None, description: str | None, *,
+                   seed: int = 0) -> bytes:
+    import fal_client  # 지연 임포트
+
     handler = await fal_client.submit_async(
-        IMG2IMG_MODEL,
+        T2I_MODEL,
         arguments={
-            "image_url": data_uri,
-            "prompt": build_prompt(canonical_key),
-            "negative_prompt": NEGATIVE_PROMPT,
-            "strength": IMG2IMG_STRENGTH,
+            "prompt": build_creature_prompt(canonical_key, description),
+            "negative_prompt": NEGATIVE_PROMPT,  # Flux 모델이면 무시됨(무해)
+            "image_size": IMAGE_SIZE,
+            "num_inference_steps": NUM_INFERENCE_STEPS,
+            "seed": seed,
         },
     )
     result = await handler.get()
