@@ -55,6 +55,12 @@ TEMPLATES = {
     "themed": (_THEMED, _THEMED_NO_DESC),
 }
 
+# 기기 A/B 승자(2026-06-24): flux × themed × guidance 3.5 = 가장 크리처다움 → 새 기본값.
+# 노브(model·tmpl·guidance 쿼리 파라미터)는 유지 — 다른 물체 재튜닝용. 재튜닝 시 여기만 갱신.
+DEFAULT_MODEL = "flux"
+DEFAULT_TMPL = "themed"
+DEFAULT_GUIDANCE = 3.5
+
 # fast-sdxl는 negative로 회피. Flux는 negative 무시 → 회피를 positive로 부착.
 NEGATIVE_PROMPT = (
     "plain object, inanimate, no face, just an object, lifeless, still life, product photo, "

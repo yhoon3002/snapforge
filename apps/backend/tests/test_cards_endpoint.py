@@ -107,7 +107,8 @@ def test_generate_art_default_header(monkeypatch):
                    files={"photo": ("p.jpg", b"\xff\xd8x", "image/jpeg")},
                    data={"recognition": json.dumps(recog)})
         assert r.status_code == 200
-        assert r.headers["X-Gen-Config"] == "model=sdxl;tmpl=body;guidance=default;seed=0"
+        # 기기 A/B 승자: 쿼리 없는 기본 호출은 flux/themed/3.5.
+        assert r.headers["X-Gen-Config"] == "model=flux;tmpl=themed;guidance=3.5;seed=0"
     finally:
         app.dependency_overrides.clear()
 

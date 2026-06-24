@@ -39,8 +39,9 @@ async def recognize_endpoint(photo: UploadFile = File(...), force: bool = False,
 @router.post("/generate-art", response_model=CardPayload)
 async def generate_art_endpoint(response: Response, photo: UploadFile = File(...),
                                 recognition: str = Form(...), force: bool = False,
-                                model: str = "sdxl", tmpl: str = "body",
-                                guidance: Optional[float] = None,
+                                model: str = fal_gen.DEFAULT_MODEL,
+                                tmpl: str = fal_gen.DEFAULT_TMPL,
+                                guidance: Optional[float] = fal_gen.DEFAULT_GUIDANCE,
                                 session: AsyncSession = Depends(get_session)):
     # 값 검증(수동 → 422 아닌 400 일관). 사진 읽기 전 fail-fast.
     if model not in fal_gen.MODELS:

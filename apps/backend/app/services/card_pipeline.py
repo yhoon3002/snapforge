@@ -6,7 +6,8 @@ import logging
 
 from app.integrations.claude_card import draft_card_from_photo
 from app.integrations.fal_bg import remove_background
-from app.integrations.fal_gen import generate
+from app.integrations.fal_gen import (DEFAULT_GUIDANCE, DEFAULT_MODEL,
+                                       DEFAULT_TMPL, generate)
 from app.services import canonical_repo as repo
 from app.services.canonical_key import canonical_slug
 from app.services.card_normalize import normalize_card
@@ -67,8 +68,8 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
 
 
 async def _generate_sprite(canonical_key: str, description: str, *,
-                           model: str = "sdxl", tmpl: str = "body",
-                           guidance: float | None = None) -> tuple:
+                           model: str = DEFAULT_MODEL, tmpl: str = DEFAULT_TMPL,
+                           guidance: float | None = DEFAULT_GUIDANCE) -> tuple:
     """라벨 t2i → (sprite_base64|None, degraded, cacheable, seed). 사진 rung 없음."""
     g = guidance if guidance is not None else "default"
     for attempt in range(_T2I_RETRIES + 1):
@@ -100,8 +101,9 @@ async def _generate_sprite(canonical_key: str, description: str, *,
 
 
 async def generate_art(session, photo_bytes: bytes, recognition: dict, *,
-                       force: bool = False, model: str = "sdxl", tmpl: str = "body",
-                       guidance: float | None = None) -> dict:
+                       force: bool = False, model: str = DEFAULT_MODEL,
+                       tmpl: str = DEFAULT_TMPL,
+                       guidance: float | None = DEFAULT_GUIDANCE) -> dict:
     key = canonical_slug(str(recognition.get("canonicalKey", "")))
     description = str(recognition.get("description", ""))
     sprite_b64, degraded, cacheable, seed = await _generate_sprite(
