@@ -4,3 +4,8 @@ __pycache__/
 .env
 *.egg-info/
 .pytest_cache/
+
+# A/B 아트 튜닝 산출물(다른 물체 재튜닝 때 재사용 — 커밋 안 함)
+out_*.png
+real_out_*.png
+recog*.json
