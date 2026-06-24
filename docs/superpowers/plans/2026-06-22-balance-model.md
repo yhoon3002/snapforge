@@ -14,7 +14,12 @@
 
 **불변:** 스탯 분배 메커니즘(`_axes_to_*`) · dedup/캐시 키 · name/key 분리 · 효과 시스템·sim 결정성/purity.
 
-**파리티 규칙(중요):** Dart·Python cost는 동일 결과여야 함. 반올림은 **round-half-up 통일**: `floor(x + 0.5)`(Dart `(x+0.5).floor()`, Python `math.floor(x+0.5)`) — 언어 기본 round(banker's vs half-away)의 .5 불일치 회피.
+**파리티 규칙(중요):** Dart·Python cost는 동일 결과여야 함. 반올림은 **round-half-up 통일**: `floor(x + 0.5)`(Dart `(x+0.5).floor()`, Python `math.floor(x+0.5)`) — 언어 기본 round(banker's vs half-away)의 .5 불일치 회피. **연산 순서도 동일**(`1 + 8*(cv-min)/(max-min) + bump`)해야 IEEE double 비트-동일.
+
+**단일 파리티 벡터(Q3 결정, 브레인스토밍 2026-06-24):** 기대값을 두 테스트에 하드코딩(복붙) 금지 — drift 위험. **단일 JSON 픽스처** `docs/superpowers/balance_cost_parity.json`을 두 테스트가 **읽어** 비교한다.
+- 픽스처 형식: `[{"a":10,"h":10,"s":10,"sp":70,"effect":"healAura","cost":3}, ...]`(설계 §4.2 worked examples 전부 + clamp 경계).
+- 경로 해석: Python `tests/test_rulebook.py` → `Path(__file__).resolve().parents[3] / "docs/superpowers/balance_cost_parity.json"`; Dart `test/data/cost_test.dart`(CWD=`apps/mobile`) → `File('../../docs/superpowers/balance_cost_parity.json')`.
+- (T1·T3 Step 1은 아래 하드코딩 예시 대신 이 픽스처를 로드해 parametrize한다. 픽스처 파일은 T1에서 함께 생성.)
 
 ---
 
@@ -94,11 +99,11 @@ int get deckCost => costFromStats(attack, health, speed, special, effect);
 
 **Files:** Modify `apps/mobile/lib/data/models/game_models.dart`(`kDeckBudgetMax`), `apps/mobile/lib/features/battle/sim/battle_config.dart`(`energyMax`/`secondsPerEnergy`), 갱신 `test/battle/unit_adapter_test.dart`·`test/deck_*`
 
-- [ ] **Step 1: 테스트 갱신** — `unit_adapter_test.dart`의 `cost=deckCostForRarity(rarity)` 단언을 `cost=costFromStats(...)`로. `deck_logic`/`deck_store` 테스트의 예산 기대값을 새 cost·`kDeckBudgetMax=50`로 재계산. (배틀 `battle_sim_deploy_test` 등 cost 의존 단언이 있으면 새 값으로 갱신.)
+- [ ] **Step 1: 테스트 갱신** — `unit_adapter_test.dart`의 `cost=deckCostForRarity(rarity)` 단언을 `cost=costFromStats(...)`로. `deck_logic`/`deck_store` 테스트의 예산 기대값을 새 cost·`kDeckBudgetMax=58`로 재계산. (배틀 `battle_sim_deploy_test` 등 cost 의존 단언이 있으면 새 값으로 갱신.)
 
 - [ ] **Step 2: 구현** `game_models.dart` `kDeckBudgetMax`:
 ```dart
-const int kDeckBudgetMax = 50; // 8장 평균 ~7 ≈ 56 → 살짝 아래로 all-heavy 덱만 차단(가벼운 레버). 기기 튜닝값.
+const int kDeckBudgetMax = 58; // 8장 평균 cost ~6.9 ≈ 55 → 평균 덱 통과·all-8(64)/all-9(72)만 차단. (50은 평균 아래라 폐기 — 브레인스토밍 2026-06-24)
 ```
 `battle_config.dart` 에너지(평균-7 페이싱 시작값, 핫리로드 튜닝):
 ```dart
@@ -254,7 +259,7 @@ _RARITIES = {"common", "rare", "epic", "legendary"}
         rarity = "common"
     return {..., "rarity": rarity}
 ```
-`claude_card.py` `_PROMPT`에 rarity 추정 필드 추가(**concept-gen의 description+effect 가이드 유지한 채**):
+`claude_card.py` `_PROMPT`에 rarity 추정 필드 추가 — **순수 추가**(main `_PROMPT`의 description·effect 가이드·canonical_key·범주가이드 전부 그대로, rarity만 끼움; 충돌/삭제 없음):
 ```python
     '"rarity": "estimate everyday discovery rarity (전투 무관): common(spoon,mug,pen)|'
     'rare(telescope,drill)|epic(antique,instrument)|legendary(very rare/unique)", '
