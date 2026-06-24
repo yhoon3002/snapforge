@@ -16,7 +16,7 @@ void main() {
     expect(c.element, CardElement.mineral);
     expect(c.effect, EffectId.shield);
     expect(c.rarity, CardRarity.rare);
-    expect(c.deckCost, 2); // rare→2
+    expect(c.deckCost, 8); // 40/30/20/10 + shield → costFromStats=8
     expect(c.attack, 40);
     expect(c.artBytes, isNotNull);
     expect(utf8.decode(c.artBytes!), 'hello'); // base64 디코드

@@ -7,7 +7,7 @@ void main() {
   test('핵심 상수 시작값', () {
     expect(BattleConfig.tickRate, 30);
     expect(BattleConfig.matchDurationTicks, 5400);
-    expect(BattleConfig.energyMax, 10.0);
+    expect(BattleConfig.energyMax, 14.0);
     expect(BattleConfig.handSize, 4);
   });
   test('불변식: aggro 반경 >= 공격 사거리', () {

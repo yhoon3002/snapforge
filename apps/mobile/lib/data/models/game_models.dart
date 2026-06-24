@@ -10,7 +10,7 @@ export 'effect_id.dart';
 const int kMaxDeckSize = 8;
 
 /// 덱 예산 상한.
-const int kDeckBudgetMax = 20;
+const int kDeckBudgetMax = 58; // 8장 평균 ~6.9 → 합 ~55 ≤ 58 통과; all-8(64)/all-9(72) 차단(상한 7.25/장). (브레인스토밍 2026-06-24)
 
 Color colorForElement(CardElement e) {
   switch (e) {

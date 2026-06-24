@@ -6,9 +6,9 @@ class BattleConfig {
 
   // 에너지
   static const double energyStart = 5.0;
-  static const double secondsPerEnergy = 2.7; // CR ≈ 2.8 (튜닝 대상)
+  static const double secondsPerEnergy = 2.0; // 평균-7 페이싱(was 2.7)
   static const double energyRegenPerTick = 1.0 / (secondsPerEnergy * tickRate);
-  static const double energyMax = 10.0;
+  static const double energyMax = 14.0; // = 평균 cost 7 × secondsPerEnergy 2.0(평균-7 페이싱, was 10)
 
   // 핸드/덱
   static const int handSize = 4;
