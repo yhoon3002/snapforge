@@ -185,3 +185,38 @@ async def test_generate_placeholder_when_all_attempts_fail(monkeypatch):
                                              "description": "x"})
     assert out["card"]["spriteBase64"] is None
     assert repo.upserted == []   # uncacheable → 캐시 안 함
+
+
+async def test_generate_art_forwards_model_tmpl_guidance(monkeypatch):
+    _patch(monkeypatch)
+    captured = {}
+
+    async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
+                            guidance=None):
+        captured.update(model=model, tmpl=tmpl, guidance=guidance)
+        return b"x"  # 무효 바이트(재시도해도 kwargs는 캡처됨)
+
+    # _patch가 설정한 generate를 kwargs 캡처용으로 덮어씀.
+    monkeypatch.setattr(cp, "generate", fake_generate)
+    out = await cp.generate_art(None, b"p",
+                                {**_RECOG, "canonicalKey": "banana", "description": "x"},
+                                model="flux", tmpl="themed", guidance=5.0)
+    assert captured == {"model": "flux", "tmpl": "themed", "guidance": 5.0}
+    assert "seed" in out
+
+
+async def test_generate_art_defaults_sdxl_body(monkeypatch):
+    _patch(monkeypatch)
+    captured = {}
+
+    async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
+                            guidance=None):
+        captured.update(model=model, tmpl=tmpl, guidance=guidance)
+        return b"x"
+
+    # _patch가 설정한 generate를 kwargs 캡처용으로 덮어씀.
+    monkeypatch.setattr(cp, "generate", fake_generate)
+    out = await cp.generate_art(None, b"p",
+                                {**_RECOG, "canonicalKey": "banana", "description": "x"})
+    assert captured == {"model": "sdxl", "tmpl": "body", "guidance": None}
+    assert "seed" in out   # 헤더용 seed 반환

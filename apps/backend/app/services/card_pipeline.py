@@ -66,46 +66,57 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
             "canonicalKey": key, "description": description}
 
 
-async def _generate_sprite(canonical_key: str, description: str) -> tuple:
-    """라벨 t2i → (sprite_base64|None, degraded, cacheable). 사진 rung 없음."""
+async def _generate_sprite(canonical_key: str, description: str, *,
+                           model: str = "sdxl", tmpl: str = "body",
+                           guidance: float | None = None) -> tuple:
+    """라벨 t2i → (sprite_base64|None, degraded, cacheable, seed). 사진 rung 없음."""
+    g = guidance if guidance is not None else "default"
     for attempt in range(_T2I_RETRIES + 1):
         try:
-            gen = await generate(canonical_key, description, seed=attempt)
+            gen = await generate(canonical_key, description, seed=attempt,
+                                 model=model, tmpl=tmpl, guidance=guidance)
         except Exception:
             logger.exception("generate_art: t2i attempt %d FAILED (fal error)", attempt)
             continue
         try:
             sprite = keep_largest_in_sprite(await remove_background(gen))
         except Exception:
-            # rembg(또 다른 fal 콜)가 실패해도 502 금지 — clean만 건너뛰고
-            # 아래 degraded(gen, 불투명)로 폴백(사다리 no-hard-fail 의도 유지).
-            logger.warning("generate_art: rembg failed (attempt %d) → degraded 폴백", attempt, exc_info=True)
+            logger.warning("generate_art: rembg failed (attempt %d) → degraded 폴백",
+                           attempt, exc_info=True)
             sprite = None
         if sprite is not None and validate_sprite(sprite, require_alpha=True):
-            logger.info("generate_art: tier=clean (attempt %d)", attempt)
-            return base64.standard_b64encode(sprite).decode(), False, True
+            logger.info("generate_art: tier=clean model=%s tmpl=%s guidance=%s seed=%d",
+                        model, tmpl, g, attempt)
+            return base64.standard_b64encode(sprite).decode(), False, True, attempt
         if validate_sprite(gen, require_alpha=False):
-            logger.info("generate_art: tier=pre_rembg degraded (attempt %d)", attempt)
-            return base64.standard_b64encode(gen).decode(), True, True
+            logger.info("generate_art: tier=pre_rembg degraded model=%s tmpl=%s guidance=%s seed=%d",
+                        model, tmpl, g, attempt)
+            return base64.standard_b64encode(gen).decode(), True, True, attempt
         logger.warning("generate_art: attempt %d invalid (clean·degraded 둘 다 실패)", attempt)
-    logger.warning("generate_art: tier=placeholder (모든 시도 실패 → null, uncacheable)")
-    return None, True, False
+    logger.warning("generate_art: tier=placeholder model=%s tmpl=%s guidance=%s → null, uncacheable",
+                   model, tmpl, g)
+    # placeholder: 마지막 시도 인덱스를 명목 seed로 반환(이미지 생성 안 됨).
+    return None, True, False, _T2I_RETRIES
 
 
 async def generate_art(session, photo_bytes: bytes, recognition: dict, *,
-                       force: bool = False) -> dict:
+                       force: bool = False, model: str = "sdxl", tmpl: str = "body",
+                       guidance: float | None = None) -> dict:
     key = canonical_slug(str(recognition.get("canonicalKey", "")))
     description = str(recognition.get("description", ""))
-    sprite_b64, degraded, cacheable = await _generate_sprite(key, description)
+    sprite_b64, degraded, cacheable, seed = await _generate_sprite(
+        key, description, model=model, tmpl=tmpl, guidance=guidance)
     card = dict(recognition)
     card["spriteBase64"] = sprite_b64
-    logger.info("generate_art: done key=%s degraded=%s cacheable=%s force=%s",
-                key or "-", degraded, cacheable, force)
+    logger.info("generate_art: done key=%s model=%s tmpl=%s guidance=%s seed=%s "
+                "degraded=%s cacheable=%s force=%s", key or "-", model, tmpl,
+                guidance if guidance is not None else "default", seed, degraded,
+                cacheable, force)
     if key and cacheable:
         jpeg = normalize_to_jpeg(photo_bytes)         # A2 source only
         vals = repo.card_to_values(
             card, key=key,
             source_b64=base64.standard_b64encode(jpeg).decode(), degraded=degraded)
         item = await repo.upsert(session, values=vals, force=force)
-        return {"card": repo.item_to_card(item)}
-    return {"card": card}
+        return {"card": repo.item_to_card(item), "seed": seed}
+    return {"card": card, "seed": seed}
