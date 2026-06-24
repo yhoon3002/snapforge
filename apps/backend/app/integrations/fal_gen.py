@@ -3,44 +3,70 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 import httpx
 
 # ── t2i 튜닝 상수(값만 바꿔 반복) ─────────────────────────────────
-T2I_MODEL = "fal-ai/fast-sdxl"          # 기본: negative_prompt 작동
-# T2I_MODEL = "fal-ai/flux/dev"          # 대안 A/B: Flux가 캐릭터를 더 잘 뽑을 수 있음.
-#                                         단 negative 무시 → 회피문구를 positive에 녹여야.
-NUM_INFERENCE_STEPS = 30
+T2I_MODEL = "fal-ai/fast-sdxl"          # (Task 2에서 registry로 대체 후 제거)
+NUM_INFERENCE_STEPS = 30                 # (Task 2에서 제거)
 IMAGE_SIZE = "square_hd"
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    model_id: str           # fal 모델 id
+    supports_negative: bool  # False=negative_prompt 무시(Flux 계열 등)
+    steps: int              # num_inference_steps(모델별 최적 상수)
+
+
+# A/B 노브: 키만 화이트리스트(엔드포인트가 검증).
+MODELS = {
+    "sdxl": ModelSpec("fal-ai/fast-sdxl", supports_negative=True, steps=30),
+    "flux": ModelSpec("fal-ai/flux/dev", supports_negative=False, steps=28),
+}
+
 # {object}=canonical_key(슬러그→공백), {description}=Claude 영어 묘사.
-# 의도: 물체를 *살아있는 크리처의 바디*로 — 얼굴·팔다리·마스코트로 끌어올리되 물체 정체성 유지
-# (치약 크리처가 치약처럼은 보이게). 물체 명사 반복을 줄여 sdxl이 물체만 그리지 않게.
-CREATURE_TEMPLATE = (
+# body(1차): 물체를 *살아있는 크리처의 바디*로. themed(2차): 크리처=주어, 물체=테마.
+_BODY = (
     "an original creature character with a cute face, big expressive eyes, "
     "little arms and legs, animated mascot, brought to life; "
     "its body is made of a {object} ({description}); "
     "anthropomorphic, ornate, glowing magical aura, stylized fantasy game art, "
     "centered full body, plain background"
 )
-CREATURE_TEMPLATE_NO_DESC = (  # description 없을 때 빈 괄호 방지
+_BODY_NO_DESC = (
     "an original creature character with a cute face, big expressive eyes, "
     "little arms and legs, animated mascot, brought to life; "
     "its body is made of a {object}; "
     "anthropomorphic, ornate, glowing magical aura, stylized fantasy game art, "
     "centered full body, plain background"
 )
-# 2차 대안(1차로도 물체로만 나오면 위 두 상수를 이걸로 교체): 크리처=주어, 물체=테마.
-# CREATURE_TEMPLATE = ("an original monster character, cute mascot with a face, big eyes, "
-#     "arms and legs, themed after a {object} ({description}), stylized fantasy game art, "
-#     "centered full body, plain background")
-# CREATURE_TEMPLATE_NO_DESC = ("an original monster character, cute mascot with a face, big "
-#     "eyes, arms and legs, themed after a {object}, stylized fantasy game art, "
-#     "centered full body, plain background")
+_THEMED = (
+    "an original monster character, cute mascot with a face, big eyes, "
+    "arms and legs, themed after a {object} ({description}), stylized fantasy game art, "
+    "centered full body, plain background"
+)
+_THEMED_NO_DESC = (
+    "an original monster character, cute mascot with a face, big "
+    "eyes, arms and legs, themed after a {object}, stylized fantasy game art, "
+    "centered full body, plain background"
+)
+TEMPLATES = {
+    "body": (_BODY, _BODY_NO_DESC),
+    "themed": (_THEMED, _THEMED_NO_DESC),
+}
+
+# fast-sdxl는 negative로 회피. Flux는 negative 무시 → 회피를 positive로 부착.
 NEGATIVE_PROMPT = (
     "plain object, inanimate, no face, just an object, lifeless, still life, product photo, "
     "photo, photograph, photorealistic, realistic, 3d render, "
     "separate character beside the object, multiple subjects, "
     "text, watermark, cluttered background"
+)
+POSITIVE_GUARD = (
+    "a living creature character with a face, eyes, and limbs — not a lifeless plain "
+    "inanimate object; a single subject only; clean plain background; no text or watermark"
 )
 GENERIC_OBJECT = "object"
 # ──────────────────────────────────────────────────────────────────
@@ -55,11 +81,17 @@ def _safe(s: str | None) -> str:
     return _WS.sub(" ", t).strip()[:200]
 
 
-def build_creature_prompt(canonical_key: str | None, description: str | None) -> str:
+def build_creature_prompt(canonical_key: str | None, description: str | None,
+                          *, model: str = "sdxl", tmpl: str = "body") -> str:
+    """model/tmpl은 MODELS/TEMPLATES의 키여야 함(엔드포인트가 400으로 검증;
+    아니면 KeyError)."""
     obj = _safe(canonical_key).replace("_", " ").strip() or GENERIC_OBJECT
     desc = _safe(description)
-    tmpl = CREATURE_TEMPLATE if desc else CREATURE_TEMPLATE_NO_DESC
-    return tmpl.format(object=obj, description=desc)
+    with_desc, no_desc = TEMPLATES[tmpl]
+    prompt = (with_desc if desc else no_desc).format(object=obj, description=desc)
+    if not MODELS[model].supports_negative:   # Flux 등: 회피를 positive로
+        prompt = f"{prompt}; {POSITIVE_GUARD}"
+    return prompt
 
 
 async def generate(canonical_key: str | None, description: str | None, *,

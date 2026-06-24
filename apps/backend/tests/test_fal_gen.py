@@ -1,4 +1,46 @@
-from app.integrations.fal_gen import build_creature_prompt, _safe
+import pytest
+
+from app.integrations.fal_gen import MODELS, TEMPLATES, _safe, build_creature_prompt
+
+
+@pytest.mark.parametrize("model", ["sdxl", "flux"])
+@pytest.mark.parametrize("tmpl", ["body", "themed"])
+def test_creature_prompt_all_combos_inject_object_no_braces(model, tmpl):
+    p = build_creature_prompt("coffee_mug", "white ceramic mug", model=model, tmpl=tmpl)
+    assert "coffee mug" in p            # 언더스코어→공백
+    assert "{" not in p and "}" not in p
+
+
+def test_body_template_phrasing():
+    p = build_creature_prompt("banana", "yellow banana", model="sdxl", tmpl="body")
+    assert "its body is made of" in p
+
+
+def test_themed_template_phrasing():
+    p = build_creature_prompt("banana", "yellow banana", model="sdxl", tmpl="themed")
+    assert "themed after" in p
+
+
+@pytest.mark.parametrize("tmpl", ["body", "themed"])
+def test_flux_appends_positive_guard(tmpl):
+    p = build_creature_prompt("banana", "yellow banana", model="flux", tmpl=tmpl)
+    assert "not a lifeless plain inanimate object" in p   # POSITIVE_GUARD
+
+
+def test_sdxl_has_no_positive_guard():
+    p = build_creature_prompt("banana", "yellow banana", model="sdxl", tmpl="body")
+    assert "not a lifeless plain inanimate object" not in p
+
+
+def test_flux_no_desc_has_no_empty_parens():
+    p = build_creature_prompt("banana", "", model="flux", tmpl="themed")
+    assert "()" not in p
+
+
+def test_registry_keys():
+    # 화이트리스트 경보: 키 추가 시 엔드포인트 검증·관련 테스트도 함께 갱신.
+    assert set(MODELS) == {"sdxl", "flux"}
+    assert set(TEMPLATES) == {"body", "themed"}
 
 
 def test_creature_prompt_injects_object_and_description():
