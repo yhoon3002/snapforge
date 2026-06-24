@@ -11,7 +11,7 @@ class UnitSpec {
   final int health;
   final int speed;
   final int special;
-  final int cost; // 배치 에너지 비용 = deckCost(1~4)
+  final int cost; // 배치 에너지 비용 = deckCost(1–9)
   final EffectId effect;
   const UnitSpec({
     required this.cardId,

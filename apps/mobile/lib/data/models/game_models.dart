@@ -91,18 +91,16 @@ String labelForRarity(CardRarity r) {
   }
 }
 
-/// 덱 코스트 = 효과 등급(레어도)에서 파생. 백엔드 룰북과 동일 규칙.
-int deckCostForRarity(CardRarity r) {
-  switch (r) {
-    case CardRarity.common:
-      return 1;
-    case CardRarity.rare:
-      return 2;
-    case CardRarity.epic:
-      return 3;
-    case CardRarity.legendary:
-      return 4;
-  }
+/// 스탯 파생 배치/덱 코스트(1–9). 결정적. rarity 무관(코스메틱).
+/// 백엔드 conversion/rulebook.compute_cost(T3에서 구현)와 동일 연산순서·round-half-up.
+/// 파리티 픽스처: docs/superpowers/balance_cost_parity.json (양쪽 테스트가 로드).
+int costFromStats(int attack, int health, int speed, int special, EffectId effect) {
+  final wSp = effect == EffectId.none ? 0.2 : 0.4;
+  final cv = attack + health + 0.5 * speed + wSp * special;
+  const cvMin = 39.0, cvMax = 95.0;
+  final bump = (effect == EffectId.explode || effect == EffectId.shield) ? 1 : 0;
+  final raw = 1 + 8 * (cv - cvMin) / (cvMax - cvMin) + bump;
+  return (raw + 0.5).floor().clamp(1, 9); // round-half-up, 파리티
 }
 
 Color colorForRarity(CardRarity r) {
@@ -173,6 +171,6 @@ class OwnedCard {
     this.artBytes,
   });
 
-  /// 레어도에서 파생되는 덱 코스트.
-  int get deckCost => deckCostForRarity(rarity);
+  /// 스탯 파생 덱 코스트(1–9). rarity는 코스메틱 전용.
+  int get deckCost => costFromStats(attack, health, speed, special, effect);
 }

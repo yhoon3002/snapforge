@@ -29,7 +29,7 @@ void main() {
     expect(u.health, 22);
     expect(u.speed, 34);
     expect(u.special, 16);
-    expect(u.cost, deckCostForRarity(CardRarity.epic)); // 3
+    expect(u.cost, _card(rarity: CardRarity.epic).deckCost); // T2: 스탯파생값(5)으로 갱신 예정
     expect(u.effect, EffectId.none);
   });
   test('toDeckSpec: 카드 수 보존', () {

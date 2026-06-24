@@ -23,14 +23,8 @@ List<OwnedCard> _deckOf(List<CardRarity> rarities) => [
     ];
 
 void main() {
-  group('deckCostForRarity', () {
-    test('레어도별 코스트는 1/2/3/4', () {
-      expect(deckCostForRarity(CardRarity.common), 1);
-      expect(deckCostForRarity(CardRarity.rare), 2);
-      expect(deckCostForRarity(CardRarity.epic), 3);
-      expect(deckCostForRarity(CardRarity.legendary), 4);
-    });
-  });
+  // deckCostForRarity 그룹 제거 — T1: 함수 삭제됨(costFromStats로 대체).
+  // 레어도별 코스트 기댓값 갱신은 T2(deck_logic_test 전면 재작성)에서.
 
   group('상수', () {
     test('덱 크기 8, 예산 상한 20', () {
