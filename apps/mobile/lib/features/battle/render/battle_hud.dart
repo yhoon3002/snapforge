@@ -136,10 +136,16 @@ class _Hand extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(card?.icon ?? Icons.help_outline,
-                  color: card == null
-                      ? Colors.white
-                      : colorForElement(card.element)),
+              if (card?.artBytes != null)
+                SizedBox(
+                    height: 40,
+                    child:
+                        Image.memory(card!.artBytes!, fit: BoxFit.contain))
+              else
+                Icon(card?.icon ?? Icons.help_outline,
+                    color: card == null
+                        ? Colors.white
+                        : colorForElement(card.element)),
               const SizedBox(height: 4),
               Text('$cost',
                   style: const TextStyle(
