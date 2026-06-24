@@ -1,6 +1,6 @@
 import pytest
 
-from app.integrations.fal_gen import MODELS, TEMPLATES, _safe, build_creature_prompt
+from app.integrations.fal_gen import MODELS, TEMPLATES, _build_args, _safe, build_creature_prompt
 
 
 @pytest.mark.parametrize("model", ["sdxl", "flux"])
@@ -64,3 +64,30 @@ def test_safe_strips_braces_control_and_caps_length():
     assert "{" not in _safe("a{x}b") and "}" not in _safe("a{x}b")
     assert "\n" not in _safe("line1\nline2")
     assert len(_safe("x" * 500)) <= 200
+
+
+def test_build_args_sdxl_has_negative_no_guidance_when_none():
+    a = _build_args("banana", "yellow banana", seed=0, model="sdxl", tmpl="body",
+                    guidance=None)
+    assert a["negative_prompt"]                  # sdxl은 negative 사용
+    assert a["num_inference_steps"] == 30
+    assert "guidance_scale" not in a             # None → 미전달(무회귀)
+    assert a["seed"] == 0
+    assert a["prompt"]
+    assert a["image_size"] == "square_hd"
+
+
+def test_build_args_flux_no_negative_steps28():
+    a = _build_args("banana", "yellow banana", seed=1, model="flux", tmpl="body",
+                    guidance=None)
+    assert "negative_prompt" not in a            # Flux는 negative 미전달
+    assert a["num_inference_steps"] == 28
+    assert "guidance_scale" not in a
+
+
+@pytest.mark.parametrize("model", ["flux", "sdxl"])
+def test_build_args_guidance_passed_through(model):
+    # guidance는 supports_negative와 무관하게 전달돼야 함(양 모델 확인).
+    a = _build_args("banana", "yellow banana", seed=0, model=model, tmpl="themed",
+                    guidance=5.0)
+    assert a["guidance_scale"] == 5.0

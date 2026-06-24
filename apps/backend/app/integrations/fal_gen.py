@@ -8,8 +8,6 @@ from dataclasses import dataclass
 import httpx
 
 # ── t2i 튜닝 상수(값만 바꿔 반복) ─────────────────────────────────
-T2I_MODEL = "fal-ai/fast-sdxl"          # (Task 2에서 registry로 대체 후 제거)
-NUM_INFERENCE_STEPS = 30                 # (Task 2에서 제거)
 IMAGE_SIZE = "square_hd"
 
 
@@ -94,19 +92,31 @@ def build_creature_prompt(canonical_key: str | None, description: str | None,
     return prompt
 
 
+def _build_args(canonical_key: str | None, description: str | None, *, seed: int,
+                model: str, tmpl: str, guidance: float | None) -> dict:
+    spec = MODELS[model]
+    args: dict = {
+        "prompt": build_creature_prompt(canonical_key, description, model=model, tmpl=tmpl),
+        "image_size": IMAGE_SIZE,
+        "num_inference_steps": spec.steps,
+        "seed": seed,
+    }
+    if spec.supports_negative:
+        args["negative_prompt"] = NEGATIVE_PROMPT   # Flux엔 미포함(무시되므로)
+    if guidance is not None:
+        args["guidance_scale"] = guidance           # 없으면 fal 기본값
+    return args
+
+
 async def generate(canonical_key: str | None, description: str | None, *,
-                   seed: int = 0) -> bytes:
+                   seed: int = 0, model: str = "sdxl", tmpl: str = "body",
+                   guidance: float | None = None) -> bytes:
     import fal_client  # 지연 임포트
 
     handler = await fal_client.submit_async(
-        T2I_MODEL,
-        arguments={
-            "prompt": build_creature_prompt(canonical_key, description),
-            "negative_prompt": NEGATIVE_PROMPT,  # Flux 모델이면 무시됨(무해)
-            "image_size": IMAGE_SIZE,
-            "num_inference_steps": NUM_INFERENCE_STEPS,
-            "seed": seed,
-        },
+        MODELS[model].model_id,
+        arguments=_build_args(canonical_key, description, seed=seed, model=model,
+                              tmpl=tmpl, guidance=guidance),
     )
     result = await handler.get()
     img_url = result["images"][0]["url"]
