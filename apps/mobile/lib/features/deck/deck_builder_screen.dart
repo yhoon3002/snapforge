@@ -189,8 +189,12 @@ class _FilledSlot extends StatelessWidget {
                   color: colorForElement(card.element).withValues(alpha: 0.6)),
             ),
             child: Center(
-                child:
-                    Icon(card.icon, color: colorForElement(card.element))),
+                child: card.artBytes != null
+                    ? Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Image.memory(card.artBytes!,
+                            fit: BoxFit.contain))
+                    : Icon(card.icon, color: colorForElement(card.element))),
           ),
           Positioned(
             top: 2,
@@ -250,8 +254,13 @@ class _PickerCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Center(
-                      child: Icon(card.icon,
-                          size: 40, color: colorForElement(card.element)),
+                      child: card.artBytes != null
+                          ? Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Image.memory(card.artBytes!,
+                                  fit: BoxFit.contain))
+                          : Icon(card.icon,
+                              size: 40, color: colorForElement(card.element)),
                     ),
                   ),
                   Padding(

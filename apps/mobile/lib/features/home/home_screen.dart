@@ -222,7 +222,12 @@ class _CardThumb extends StatelessWidget {
             border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
           ),
           child: Center(
-              child: Icon(card.icon, color: colorForElement(card.element))),
+              child: card.artBytes != null
+                  ? Padding(
+                      padding: const EdgeInsets.all(4),
+                      child:
+                          Image.memory(card.artBytes!, fit: BoxFit.contain))
+                  : Icon(card.icon, color: colorForElement(card.element))),
         ),
         Positioned(
           top: 2,

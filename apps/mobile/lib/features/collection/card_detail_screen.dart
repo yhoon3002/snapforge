@@ -47,11 +47,14 @@ class CardDetailScreen extends StatelessWidget {
                     child: Container(
                       width: 90,
                       height: 90,
+                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.3),
                           shape: BoxShape.circle),
-                      child: Icon(card.icon,
-                          size: 42, color: colorForElement(card.element)),
+                      child: card.artBytes != null
+                          ? Image.memory(card.artBytes!, fit: BoxFit.contain)
+                          : Icon(card.icon,
+                              size: 42, color: colorForElement(card.element)),
                     ),
                   ),
                   const SizedBox(height: 16),
