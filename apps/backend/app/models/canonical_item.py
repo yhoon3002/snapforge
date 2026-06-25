@@ -46,8 +46,6 @@ class CanonicalItem(SQLModel, table=True):
     base_speed: int = Field(default=25)
     base_special: int = Field(default=25)
 
-    deck_cost: int = Field(default=1)                  # 덱 예산 비용 (효과 강할수록 ↑)
-
     capture_count: int = Field(default=0, index=True)  # 디플레이션 입력 (전역 촬영 횟수)
     power_modifier: float = Field(default=1.0)         # 인기 디플레 배수 (숨김)
 
