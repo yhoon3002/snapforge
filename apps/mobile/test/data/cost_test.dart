@@ -16,7 +16,7 @@ void main() {
     final raw = File('../../docs/superpowers/balance_cost_parity.json')
         .readAsStringSync();
     final vectors = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-    expect(vectors.length, equals(11));
+    expect(vectors.length, equals(12));
     for (final v in vectors) {
       final got = costFromStats(v['a'] as int, v['h'] as int, v['s'] as int,
           v['sp'] as int, _effectByName[v['effect']]!);

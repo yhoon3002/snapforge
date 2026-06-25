@@ -9,5 +9,6 @@
   {"a": 33, "h": 33, "s": 32, "sp": 10, "effect": "none", "cost": 7},
   {"a": 70, "h": 18, "s": 10, "sp": 10, "effect": "none", "cost": 9},
   {"a": 10, "h": 10, "s": 10, "sp": 10, "effect": "none", "cost": 1},
-  {"a": 70, "h": 70, "s": 70, "sp": 70, "effect": "explode", "cost": 9}
+  {"a": 70, "h": 70, "s": 70, "sp": 70, "effect": "explode", "cost": 9},
+  {"a": 40, "h": 20, "s": 33, "sp": 5, "effect": "none", "cost": 7}
 ]
