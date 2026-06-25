@@ -15,10 +15,10 @@
 - AI: VLM(속성 추출) → CLIP(디덥 임베딩) → 결정적 룰북 → Diffusion+LoRA(아트)
 
 ## 절대 지켜야 할 게임 설계 규칙 (변경 금지)
-- 카드에 스칼라 "전투력"을 두지 않는다. 출력은 **타입·스탯분배·효과·레어도** 4가지뿐.
-- 모든 카드의 스탯 총량은 **100 고정**. AI는 4축(공격/체력/속도/특수) **분배만** 결정 → 절대 강자 없음.
+- 카드에 스칼라 "전투력"을 두지 않는다. 출력은 **타입·스탯분배·효과·레어도** 4가지뿐(레어도 의미는 아래 참조).
+- 스탯 총량: **효과 카드=100 고정, none 카드=108(프리미엄 +8: special=min, 전투 3축 재분배)**. AI는 4축(공격/체력/속도/특수) **분배만** 결정 → 절대 강자 없음(+8 ≈ 효과 기댓값, 균형 유지). (브레인스토밍 2026-06-24)
 - 타입 상성(단일 순환): **금속 > 유기물 > 액체 > 전자 > 광물 > 금속** (유리 ×1.3 / 불리 ×0.8).
-- 효과는 물체 의미 → **큐레이션된 유한 풀**(가속/봉인/복사/충전/폭발/보호막/회복/간파…). 레어도 = 효과 등급(예산 불변), 강할수록 덱 코스트↑.
+- 효과는 물체 의미 → **큐레이션된 유한 풀**(가속/봉인/복사/충전/폭발/보호막/회복/간파…). **레어도 = 물체 발견 희귀도(Claude 추정, 코스메틱·전투 영향 0)**. **덱 코스트 = 스탯 파생 결정적 룰북**(`conversion/rulebook.compute_cost` / Dart `costFromStats`, 1–9, round-half-up 파리티) **+ 즉발 효과(explode/shield) +1**(이중과금 제거: 효과 위력은 special→cost로 단일 반영).
 - 카드는 고유 스노우플레이크가 아니다. 사진 → 임베딩 → **정규 카탈로그(canonical_item)** 와 pgvector 유사도 매칭. 같은 물건 = 하나의 canonical_item(아트·스탯 캐시). 유저는 참조 + **개인 레이어**(원본 사진/이름/강화 레벨)만 보유.
 - 정규 아이템당 변환은 **1회**, 이후 캐시 → 리롤 불가. 인기 물체는 자동 디플레(power_modifier).
 - 전투 덱은 **8장 고정** + 덱 예산 → 컬렉션 크기 ≠ 파워.
@@ -29,14 +29,15 @@
 - Flutter: Material 3. 색 투명도는 `Color.withValues(alpha:)` 사용 (`withOpacity` 금지, SDK ≥3.27). 화면은 작은 private 위젯으로 분해. 공용 위젯은 `lib/shared/`.
 - **데이터 심(seam) 유지**: UI는 지금 mock 데이터(`lib/data/mock`)를 직접 읽되, 이후 리포지토리 인터페이스 + riverpod 프로바이더로 감싸 **백엔드 OpenAPI 생성 클라이언트로 구현만 교체**한다. 지금 만든 UI를 버리지 않도록 이 심을 깨지 말 것.
 - 모델: `lib/data/models/game_models.dart` (CardElement, CardRarity, OwnedCard, RevealedCard + label/color 헬퍼).
-- 백엔드: SQLModel + async(asyncpg). 상수 STAT_BUDGET=100, MAX_DECK_SIZE=8, EMBED_DIM=512. DEBUG=true면 기동 시 테이블 자동 생성.
+- 백엔드: SQLModel + async(asyncpg). 상수 STAT_BUDGET=100(효과 없는 카드=108), MAX_DECK_SIZE=8, EMBED_DIM=512. DEBUG=true면 기동 시 테이블 자동 생성.
 
 ## 현재 진행 상황
 백엔드 (`apps/backend`)
 - 도메인1 완료: `user`, `effect`, `canonical_item`(embedding VECTOR(512)), `user_card`, `deck`, `deck_card`. pgvector 확장 + enum + 테이블 생성/기동 확인.
-- **촬영→카드 파이프라인**: `services/card_normalize`(**예산 불변**: 합100·축[10,70] 클램프·재분배·잔차·비유한 방어·효과풀→none·rarity=효과티어; 순수) + `integrations/claude_card`(멀티모달 드래프트: name·element·stats·effect·**description**(영어 시각묘사)·canonical_key, **effect 분류 가이드**=none 강제X·어떤 값으로도 안 쏠림, `parse_draft`=펜스제거+fallback) + `image_normalize`(업로드→RGB JPEG·HEIC) + 스프라이트(**FAL_KEY 있으면** `fal_gen`[**라벨 기반 text→image**: `build_creature_prompt`이 {object}=canonical_key+{description} 주입한 creature 템플릿, `_safe` 살균, **기본 flux/dev·themed·guidance 3.5**(기기 A/B 승자, `DEFAULT_MODEL/TMPL/GUIDANCE`) + `model·tmpl·guidance` A/B 노브(sdxl↔flux·body↔themed; Flux는 negative 무시→`POSITIVE_GUARD`); t2i — 사진 픽셀 비의존]+`fal_bg`[rembg], 없으면 stub echo). 사진 크롭/격리는 **제거**(t2i라 불필요) — `object_isolate`는 게이트용 `main_object_cover`+생성스프라이트 `keep_largest_in_sprite`만. 키는 `.env`(CLAUDE_API_KEY·CLAUDE_MODEL·FAL_KEY, 미커밋). 설계/계획: `docs/superpowers/specs|plans/2026-06-18-capture-character-pipeline*`, `2026-06-19-concept-generation*`(img2img→t2i 전환).
+- **촬영→카드 파이프라인**: `services/card_normalize`(**예산 불변**: 합100·축[10,70] 클램프·재분배·잔차·비유한 방어·효과풀→none·rarity=발견 희귀도; 순수) + `integrations/claude_card`(멀티모달 드래프트: name·element·stats·effect·**description**(영어 시각묘사)·canonical_key, **effect 분류 가이드**=none 강제X·어떤 값으로도 안 쏠림, `parse_draft`=펜스제거+fallback) + `image_normalize`(업로드→RGB JPEG·HEIC) + 스프라이트(**FAL_KEY 있으면** `fal_gen`[**라벨 기반 text→image**: `build_creature_prompt`이 {object}=canonical_key+{description} 주입한 creature 템플릿, `_safe` 살균, **기본 flux/dev·themed·guidance 3.5**(기기 A/B 승자, `DEFAULT_MODEL/TMPL/GUIDANCE`) + `model·tmpl·guidance` A/B 노브(sdxl↔flux·body↔themed; Flux는 negative 무시→`POSITIVE_GUARD`); t2i — 사진 픽셀 비의존]+`fal_bg`[rembg], 없으면 stub echo). 사진 크롭/격리는 **제거**(t2i라 불필요) — `object_isolate`는 게이트용 `main_object_cover`+생성스프라이트 `keep_largest_in_sprite`만. 키는 `.env`(CLAUDE_API_KEY·CLAUDE_MODEL·FAL_KEY, 미커밋). 설계/계획: `docs/superpowers/specs|plans/2026-06-18-capture-character-pipeline*`, `2026-06-19-concept-generation*`(img2img→t2i 전환).
 - **A1 canonical 캐시 + 2콜(stateful, DB 사용)**: 같은 개념 물체를 슬러그 dedup으로 `canonical_item` 하나에 캐시. **`POST /api/v1/cards/recognize`**(rembg 빈프레임 게이트[cover<0.03→retake]→Claude+`canonical_key` 슬러그[빈 key→retake, 비ascii→캐시우회]+`description` 왕복+캐시조회: **HIT**=캐시카드+스프라이트 즉시·capture++ / **MISS**=인식만, insert X) → **`POST /api/v1/cards/generate-art`**(MISS만, multipart 사진[A2 source만]+인식JSON: **라벨 기반 t2i**[`model·tmpl·guidance`·`force` 쿼리 노브(기본 flux/themed/3.5)·검증 400·응답 `X-Gen-Config` 헤더]→rembg→**검증 사다리**[clean(rembg통과)=정상캐시 / pre-rembg=degraded캐시 / 재시도(seed) / **null placeholder=미캐시**(원본 사진 rung 제거→raw 출력·캐시독 차단)]→`canonical_repo.upsert` ON CONFLICT[DO NOTHING+승자재조회 / **force=DO UPDATE**]) → **`DELETE /api/v1/cards/canonical/{key}`** + `?force=true`(양콜: recognize=HIT스킵·generate=덮어쓰기). `CanonicalItem` 확장(canonical_key UNIQUE·effect_key·sprite_base64·source_image_base64·degraded; **embedding=A2 backfill**). 핸드오프=**클라 payload**(`RecognitionResult`) — ⚠️ 글로벌 카탈로그 변조 위험, **멀티유저 전 최소-Redis 하드닝 필수**. 스키마 적용=dev **`python -m app.scripts.reset_db`**(drop+create). 테스트: `DEBUG=false pytest`(순수 slug/validate/build_creature_prompt·파이프라인 mock[clean/degraded/재시도/placeholder]·엔드포인트 mock + **repo 통합**[postgres+pgvector, `snapforge_test` DB·`tests/conftest.py`]). 옛 img2img 캐시는 `reset_db`/`?force=true`로 갱신. 설계/계획: `docs/superpowers/specs|plans/2026-06-19-canonical-cache-a1*`, `2026-06-19-concept-generation*`.
-- 미구현: **A2**(CLIP 임베딩 backfill·pgvector 유사도 dedup·Alembic·풀 Redis 토큰·인증/admin), `conversion/rulebook.py`(결정적 룰북, 현재 Claude 직접 반환=approach a), 효과풀 시드, 나머지 4개 ERD 도메인, 오브젝트 스토리지(sprite/원본 현재 base64 컬럼).
+- **구현됨**: `conversion/rulebook.compute_cost`(스탯 파생 1–9, Dart `costFromStats` 파리티, `docs/superpowers/balance_cost_parity.json` 공유 픽스처).
+- 미구현: **A2**(CLIP 임베딩 backfill·pgvector 유사도 dedup·Alembic·풀 Redis 토큰·인증/admin), 효과풀 시드, 나머지 4개 ERD 도메인, 오브젝트 스토리지(sprite/원본 현재 base64 컬럼).
 
 Flutter (`apps/mobile/lib`)
 - `core/theme/app_theme.dart` — AppColors + buildAppTheme(다크)
@@ -49,7 +50,7 @@ Flutter (`apps/mobile/lib`)
 - `features/collection/collection_screen.dart` + `card_detail_screen.dart` — 컬렉션 그리드(collectionStore 구독, artBytes 이미지) + 상세
 - `features/deck/deck_builder_screen.dart` — 덱 빌더(8슬롯 4×2, 컬렉션 피커 토글, 예산/저장조건). `deck_logic.dart`(순수: 예산·저장조건·사유), `data/deck_store.dart`(활성 덱 인메모리 심 = `deckStore` ChangeNotifier, mockCollection 앞 8장 시드). 홈 미리보기 탭→진입, 저장 시 store 구독으로 실시간 갱신.
 - `shared/card_widgets.dart` — StatBar, RarityPill, CostBadge, DottedSlot(공용 위젯)
-- 덱 코스트는 레어도 파생(`deckCostForRarity`: 커먼1/레어2/에픽3/레전더리4), 예산 상한 `kDeckBudgetMax=20`, `kMaxDeckSize=8`. 카드 식별은 `OwnedCard.id`(안정 고유 키, name 아님).
+- 덱 코스트는 스탯 파생(`costFromStats` 룰북, 1–9) + 즉발 효과 +1(explode/shield). 예산 상한 `kDeckBudgetMax=58`, `kMaxDeckSize=8`. 카드 식별은 `OwnedCard.id`(안정 고유 키, name 아님).
 - `features/battle/sim/` — **순수 Dart 전투 시뮬 코어**(사이클 A·D). 실시간(클래시 로얄식) `BattleSim`: 결정적 틱 파이프라인(에너지→입력FIFO→이동·**분리**·교전·사망→승리), 에너지/핸드 큐(RNG-free), 시드 RNG, `Commander`/`AiCommander`/`BattleRunner`(입력 공통 → PvP는 교체). 순수(`sim/`는 flutter import 금지, 가드 테스트).
 - **효과 ability(사이클 C)** — 트리거 훅 모듈 `sim/effects.dart`(`applyPeriodicEffects`·`applyDeployEffect`·`resolveDeaths`→`CrownDelta` + 공유 `combat.applyDamage`[실드 흡수]). 효과 3개(트리거별): **explode**(on-death AoE, **§동결·단일패스**[AoE 사망 미연쇄]·typed elementMultiplier·적 진영만·구조물 파괴 크라운)·**healAura**(periodic 반경 내 아군 **유닛** 회복, maxHp clamp 교환법칙)·**shield**(on-deploy 자신+아군 **유닛** 흡수 실드 **stack**). 세기=`special` 선형 스케일(상수 `battle_config`). 파이프라인: 분리 후 **periodic→교전(실드 흡수)→death-trigger(explode)→제거**. on-deploy는 `_deployFor`. RNG 미사용(결정적). `EffectId`는 `data/models/effect_id.dart`(순수, re-export). 효과 풀 확장(20개)·폭발 연쇄는 미구현(fast-follow).
 - 이동/배치(**사이클 D**, 레인 폐기): **CR식 자유 배치**(내 절반 임의 x, `DeployInput`=`Vec2 pos`) + **강 + 다리 2개**(통과 불가 구역, 낙하 아님) + **근접 타깃**(aggro 내 2D 최근접) + **다리 라우팅**(반대편이면 최근접 다리로 우회 후 직행, 강구간 x 하드 클램프=코너컷 금지) + **same-side 교전**(강 건너 공격 X) + **결정적 충돌·분리**(`collision.dart`: 항상 y축 분리로 드리프트 방지, 타워=장애물이나 타깃 중인 적 타워는 예외, 강 코리도 클램프). `Lane` 완전 제거(킹/타워=`isKing`). 충돌 상수는 `battle_config`(예외 추가). **WATCH(수동 검증): 타워 same-side라 강 건너 수동적일 수 있음; 개활지 측면 산개 없음(세로 줄).**
@@ -61,7 +62,7 @@ Flutter (`apps/mobile/lib`)
 ## 다음 작업 (우선순위)
 1. **효과 풀 확장 + 폭발 연쇄(fast-follow)**: explode/healAura/shield 3개 → 가속/봉인/복사/충전/반사/간파… `EffectId` + `effects.dart` 트리거 함수에 case 추가(시스템 무변경). 폭발 연쇄(서브틱 누적 큐)는 선택. 결정성·purity 불변.
 2. **카드별 생성아트(별도 워크스트림)**: 플레이스홀더 아이콘 빌보드 → 카드별 캐릭터 스프라이트/절차 생성. 렌더 전용, sim 무관.
-3. 백엔드 **conversion/rulebook.py**(결정적, 단위 테스트 가능) → 인증 → 나머지 도메인.
+3. 백엔드 인증 → 나머지 도메인(`conversion/rulebook.compute_cost` 구현 완료).
 4. 상점/프로필 화면.
 > (사이클 D WATCH 후속 후보: 타워 same-side 예외(강 건너 사격)·개활지 측면 산개 — 수동 플레이 판단 후.)
 
