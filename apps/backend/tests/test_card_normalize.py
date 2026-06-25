@@ -142,13 +142,23 @@ def test_effect_out_of_pool_defaults_none():
     assert c["special"] == 10
 
 
-def test_rarity_from_effect_tier():
-    base = {"name": "x", "element": "metal",
-            "attack": 25, "health": 25, "speed": 25, "special": 25}
-    assert normalize_card({**base, "effect": "none"})["rarity"] == "common"
-    assert normalize_card({**base, "effect": "shield"})["rarity"] == "rare"
-    assert normalize_card({**base, "effect": "healAura"})["rarity"] == "rare"
-    assert normalize_card({**base, "effect": "explode"})["rarity"] == "epic"
+def test_rarity_from_claude_not_effect():
+    # 효과(explode)와 무관하게 Claude 추정 rarity 채택
+    c = normalize_card({"name": "x", "element": "metal", "effect": "explode",
+                        "attack": 25, "health": 25, "speed": 25, "special": 25,
+                        "rarity": "legendary"})
+    assert c["rarity"] == "legendary"
+    assert c["effect"] == "explode"   # rarity 채택이 effect를 건드리지 않음
+
+
+def test_rarity_invalid_or_missing_defaults_common():
+    c1 = normalize_card({"name": "x", "element": "metal", "effect": "none",
+                         "attack": 25, "health": 25, "speed": 25, "special": 25})
+    assert c1["rarity"] == "common"           # 누락 → common
+    c2 = normalize_card({"name": "x", "element": "metal", "effect": "none",
+                         "attack": 25, "health": 25, "speed": 25, "special": 25,
+                         "rarity": "bogus"})
+    assert c2["rarity"] == "common"           # 유효하지 않음 → common
 
 
 def test_invalid_element_defaults_metal():

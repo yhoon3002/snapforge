@@ -16,6 +16,7 @@ _PROMPT = (
     '"element": "metal|organic|liquid|electronic|mineral", '
     '"attack": int, "health": int, "speed": int, "special": int, '
     '"effect": "explode|healAura|shield|none", '
+    '"rarity": "common|rare|epic|legendary", '
     '"description": "short ENGLISH GENERAL-FORM description of the object CATEGORY for art — '
     'ignore flavor/brand/color/model/variant (e.g. \\"a tube of toothpaste\\", \\"a coffee mug\\"). '
     '사실 묘사, 판타지 금지", '
@@ -29,6 +30,8 @@ _PROMPT = (
     "effect는 물체 의미로 정확히 분류: explode=날카롭/위험/터질 것, shield=단단/보호/감싸는 것, "
     "healAura=음식·식물·치유, none=의미가 안 맞을 때. none도 흔하고 정상적인 결과다. "
     "어떤 한 값으로도 몰지 말 것(healAura로도 none으로도 쏠리지 말고 물체대로). "
+    "rarity는 물체의 일상적 발견 희귀성으로 추정(전투·스탯·효과 무관·코스메틱): "
+    "흔한 생활용품=common, 전문 장비=rare, 앤티크/악기=epic, 매우 희귀/유일=legendary. "
     "중요: name은 판타지 표시명(물체마다 멋지게), canonical_key는 판타지 금지·"
     "언어무관 직역 슬러그다. 같은 물체는 항상 같은 canonical_key여야 하니(캐시 키) "
     "key에는 절대 판타지/형용사를 넣지 마라."
@@ -38,7 +41,7 @@ _PROMPT = (
 FALLBACK_DRAFT = {
     "name": "수수께끼 물체", "element": "metal",
     "attack": 25, "health": 25, "speed": 25, "special": 25, "effect": "none",
-    "description": "",
+    "rarity": "common", "description": "",
 }
 
 

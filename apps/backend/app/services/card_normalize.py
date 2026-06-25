@@ -7,8 +7,7 @@ _MIN_AXIS = 10
 _MAX_AXIS = 70
 _TOTAL = 100
 _NONE_PREMIUM = 8  # effect=none 보너스: special=_MIN_AXIS(10) 고정, 전투 3축 합=(_TOTAL-_MIN_AXIS)+_NONE_PREMIUM=98, 총 108
-_EFFECT_RARITY = {"none": "common", "shield": "rare",
-                  "healAura": "rare", "explode": "epic"}
+_RARITIES = {"common", "rare", "epic", "legendary"}
 
 
 def _coerce_axis(x) -> float:
@@ -88,8 +87,12 @@ def normalize_card(draft: dict) -> dict:
     if element not in _ELEMENTS:
         element = "metal"
     name = str(draft.get("name") or "수수께끼 물체")[:40]
+    rarity = draft.get("rarity")
+    if rarity not in _RARITIES:
+        rarity = "common"
+    # rarity는 코스메틱(전투·스탯·코스트 무관). deck_cost는 스탯 파생(costFromStats/compute_cost).
     return {
         "name": name, "element": element,
         "attack": a, "health": h, "speed": s, "special": sp,
-        "effect": effect, "rarity": _EFFECT_RARITY[effect],  # rarity는 T5에서 교체
+        "effect": effect, "rarity": rarity,
     }
