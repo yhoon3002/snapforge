@@ -1,7 +1,8 @@
 """결정적 코스트 룰북(스탯 파생). Dart costFromStats 와 파리티.
 반올림은 round-half-up(`math.floor(x+0.5)`) — Python 기본 round()는 banker's라 금지.
 연산 순서·상수도 Dart와 동일(IEEE double 비트-동일). 파리티 픽스처:
-docs/superpowers/balance_cost_parity.json (Dart·Python 양쪽 테스트가 로드)."""
+docs/superpowers/balance_cost_parity.json (Dart·Python 양쪽 테스트가 로드).
+프로덕션 호출자 없음 — Dart costFromStats의 파리티 앵커(+서버측 검증 여지)."""
 from __future__ import annotations
 
 import math

@@ -40,7 +40,7 @@ class CanonicalItem(SQLModel, table=True):
     element_type: ElementType = Field(default=ElementType.MINERAL, index=True)
     rarity: Rarity = Field(default=Rarity.COMMON, index=True)
 
-    # 고정 예산 분배 (합 = STAT_BUDGET). 룰북이 결정적으로 계산해 저장.
+    # 스탯 분배(효과카드 합=STAT_BUDGET=100, none카드=108·프리미엄+8). 정규화가 결정적으로 계산해 저장.
     base_attack: int = Field(default=25)
     base_health: int = Field(default=25)
     base_speed: int = Field(default=25)
