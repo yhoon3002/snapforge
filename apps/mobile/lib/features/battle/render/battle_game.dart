@@ -307,8 +307,12 @@ class BattleGame extends FlameGame {
         } else {
           // 폴백 아이콘: 옛 토큰 위치(T5에서 bodyMid로 이관).
           final icon = card?.icon ?? Icons.shield;
-          _drawIcon(canvas, icon, Offset(ground.dx, ground.dy - r * 1.6 - bob),
-              r, Colors.white);
+          _drawIcon(
+              canvas,
+              icon,
+              Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, r) - bob),
+              r,
+              Colors.white);
         }
         // HP바: topY(머리 위) 앵커, bob 따라 움직임.
         _drawHpBar(canvas, ground.dx,
