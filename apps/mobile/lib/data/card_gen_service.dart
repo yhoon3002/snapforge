@@ -44,7 +44,8 @@ int _asInt(dynamic v) =>
     (v as num?)?.toInt() ?? 25; // int/double/null 허용(seam 방어)
 
 /// 순수: 응답 JSON → OwnedCard. (테스트용으로 분리)
-OwnedCard ownedCardFromResponse(Map<String, dynamic> j, {required String id}) {
+OwnedCard ownedCardFromResponse(Map<String, dynamic> j,
+    {required String id, String canonicalKey = ''}) {
   final effect = _effectByName[j['effect']] ?? EffectId.none;
   final label = _effectLabel[effect]!;
   final sprite = j['spriteBase64'];
@@ -63,6 +64,7 @@ OwnedCard ownedCardFromResponse(Map<String, dynamic> j, {required String id}) {
     effectDesc: label.$2,
     effect: effect,
     artBytes: sprite is String ? base64Decode(sprite) : null,
+    canonicalKey: canonicalKey,
   );
 }
 
@@ -91,7 +93,7 @@ RecognitionResult parseRecognize(Map<String, dynamic> j) {
   final key = j['canonicalKey'] as String? ?? '';
   return RecognitionResult(
     status,
-    ownedCardFromResponse(card, id: id),
+    ownedCardFromResponse(card, id: id, canonicalKey: key),
     key,
     // 빈문자 폴백 유지(null→백엔드 'none' 슬러그 오염 방지) + description 핸드오프
     {...card, 'canonicalKey': key, 'description': desc},

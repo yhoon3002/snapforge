@@ -154,6 +154,7 @@ class OwnedCard {
   final String effectDesc;
   final EffectId effect; // 시뮬 효과 ability(사이클 C)
   final Uint8List? artBytes; // 생성 스프라이트(null→icon 폴백)
+  final String canonicalKey; // 서버 canonical_item 슬러그(미래 dedup/서버스왑 키; 지금 dedup 미구현)
   const OwnedCard({
     required this.id,
     required this.name,
@@ -169,8 +170,54 @@ class OwnedCard {
     required this.effectDesc,
     this.effect = EffectId.none,
     this.artBytes,
+    this.canonicalKey = '',
   });
 
   /// 스탯 파생 덱 코스트(1–9). rarity는 코스메틱 전용.
   int get deckCost => costFromStats(attack, health, speed, special, effect);
+
+  /// 영속화용 메타(artBytes·icon 제외 — 이미지는 별도 파일, icon은 고정 폴백).
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'element': element.name,
+        'rarity': rarity.name,
+        'level': level,
+        'attack': attack,
+        'health': health,
+        'speed': speed,
+        'special': special,
+        'effectName': effectName,
+        'effectDesc': effectDesc,
+        'effect': effect.name,
+        'canonicalKey': canonicalKey,
+      };
+
+  /// 메타 + (선택)이미지 바이트 → OwnedCard. enum은 이름 매칭(unknown→기본값).
+  factory OwnedCard.fromJson(Map<String, dynamic> j, {Uint8List? artBytes}) =>
+      OwnedCard(
+        id: j['id'] as String,
+        name: j['name'] as String? ?? '',
+        element: _enumByName(CardElement.values, j['element'], CardElement.metal),
+        rarity: _enumByName(CardRarity.values, j['rarity'], CardRarity.common),
+        icon: Icons.auto_awesome, // 촬영 카드 고정 폴백(IconData 미저장)
+        level: (j['level'] as num?)?.toInt() ?? 1,
+        attack: (j['attack'] as num?)?.toInt() ?? 25,
+        health: (j['health'] as num?)?.toInt() ?? 25,
+        speed: (j['speed'] as num?)?.toInt() ?? 25,
+        special: (j['special'] as num?)?.toInt() ?? 25,
+        effectName: j['effectName'] as String? ?? '',
+        effectDesc: j['effectDesc'] as String? ?? '',
+        effect: _enumByName(EffectId.values, j['effect'], EffectId.none),
+        canonicalKey: j['canonicalKey'] as String? ?? '',
+        artBytes: artBytes,
+      );
+}
+
+/// 이름으로 enum 찾기(unknown→fallback, throw 없음). 인덱스 의존 회피.
+T _enumByName<T extends Enum>(List<T> values, Object? name, T fallback) {
+  for (final v in values) {
+    if (v.name == name) return v;
+  }
+  return fallback;
 }
