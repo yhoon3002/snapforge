@@ -450,10 +450,13 @@ class BattleGame extends FlameGame {
       final sc = vp.scaleAt(e.pos.y);
       final ground = vp.logicalToScreen(Vec2(e.pos.x, e.pos.y));
       final r = (e.isStructure ? 26.0 : 14.0) * sc;
-      final c = Offset(ground.dx, ground.dy - r * 1.6);
+      final c = e.isStructure
+          ? Offset(ground.dx, ground.dy - r * 1.6) // 구조물: 기존 유지
+          : Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, r));
+      final rad = e.isStructure ? r * 1.35 : r * 1.8; // 유닛: 전신 감쌈
       canvas.drawCircle(
           c,
-          r * 1.35,
+          rad,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.0 * sc
