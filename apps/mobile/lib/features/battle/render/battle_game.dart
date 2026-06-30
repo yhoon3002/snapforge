@@ -391,7 +391,9 @@ class BattleGame extends FlameGame {
       final a = (1 - prog).clamp(0.0, 1.0);
       final sc = vp.scaleAt(n.y);
       final ground = vp.logicalToScreen(Vec2(n.x, n.y));
-      final c = Offset(ground.dx, ground.dy - 22 * sc - 26 * prog * sc); // 상승
+      final r = 14 * sc; // 유닛 기준(데미지 숫자는 소스 타입 미보유 — 기존도 단일 근사)
+      final c = Offset(ground.dx,
+          FieldSpriteGeometry.topY(ground, r) - 6 * sc - 26 * prog * sc); // 상승
       final tp = TextPainter(
         text: TextSpan(
           text: '${n.heal ? '+' : '-'}${n.amount}',
