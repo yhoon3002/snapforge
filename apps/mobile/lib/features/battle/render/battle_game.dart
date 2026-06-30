@@ -16,6 +16,12 @@ import 'field_sprite_geometry.dart';
 const double _kIdleOmega = 3.0; // idle bob 각속도(기존값 유지)
 const double _kIdleAmp = 3.0; // idle bob 진폭(기존값 유지)
 const double _kPhaseStep = 0.7; // id별 위상 desync(기존값 유지) — 군무 방지
+const double _kWalkOmega = 8.0; // walk bob 각속도
+const double _kWalkAmp = 2.5; // walk bob 추가 진폭
+const double _kSwayOmega = 8.0; // sway 각속도
+const double _kSwayAmp = 4.0; // sway 가로 진폭
+const double _kSwayPhase = 1.5708; // bob↔sway 위상차(π/2)
+const double _kMoveEps = 0.05; // 이동 판정 임계(틱당 논리 변위)
 
 /// 2.5D 전투 렌더. 사다리꼴 퍼스펙티브 보드 + 그림자 깔린 아이콘 빌보드 +
 /// y 깊이 정렬. lunge/flash 유지. sim·BattleState 무변경(읽기 전용).
@@ -228,6 +234,9 @@ class BattleGame extends FlameGame {
 
   void _drawEntities(Canvas canvas, BattleViewport vp) {
     final positions = {for (final r in controller.renderEntities()) r.id: r};
+    // 이동 판정용 sim 틱 위치(prev/current). 렌더 전용 읽기 — sim 무변경.
+    final curSim = {for (final e in controller.state.entities) e.id: e.pos};
+    final prevSim = {for (final e in controller.prevState.entities) e.id: e.pos};
     final damaged = controller.damagedThisStep();
     // 보간 위치가 있는 엔티티만, 논리 y(원근 깊이) 오름차순(먼 것 먼저).
     final drawn = controller.state.entities
@@ -271,13 +280,29 @@ class BattleGame extends FlameGame {
       } else {
         // 유닛: 발밑 앵커 전신 스프라이트 + 소유자 베이스 링.
         _drawOwnerBase(canvas, ground, r, e.owner);
-        // idle bob(상시) — id별 위상 desync 유지(군무 방지).
-        final bob = math.sin(_elapsed * _kIdleOmega + e.id * _kPhaseStep) *
-            _kIdleAmp *
-            sc;
+        // 이동 판정: sim prev/current 틱 위치차(틱당 변위 > 임계).
+        final cur = curSim[e.id];
+        final prv = prevSim[e.id];
+        final moving = cur != null &&
+            prv != null &&
+            ((cur.x - prv.x) * (cur.x - prv.x) +
+                    (cur.y - prv.y) * (cur.y - prv.y)) >
+                _kMoveEps * _kMoveEps;
+        final phase = e.id * _kPhaseStep; // 군무 방지(모든 오실레이터 공유)
+        var bob = math.sin(_elapsed * _kIdleOmega + phase) * _kIdleAmp * sc;
+        var sway = 0.0;
+        if (moving) {
+          bob += math.sin(_elapsed * _kWalkOmega + phase) * _kWalkAmp * sc;
+          sway = math.sin(_elapsed * _kSwayOmega + phase + _kSwayPhase) *
+              _kSwayAmp *
+              sc;
+        }
         if (art != null) {
           final rect = FieldSpriteGeometry.spriteRect(ground, r,
-              imgW: art.width.toDouble(), imgH: art.height.toDouble(), bob: bob);
+              imgW: art.width.toDouble(),
+              imgH: art.height.toDouble(),
+              bob: bob,
+              sway: sway);
           _drawSpriteFullBody(canvas, art, rect);
         } else {
           // 폴백 아이콘: 옛 토큰 위치(T5에서 bodyMid로 이관).
