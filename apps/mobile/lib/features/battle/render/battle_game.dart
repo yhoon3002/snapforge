@@ -276,7 +276,7 @@ class BattleGame extends FlameGame {
           final icon = card?.icon ?? (e.isKing ? Icons.castle : Icons.shield);
           _drawIcon(canvas, icon, bill, r, Colors.white);
         }
-        _drawHpBar(canvas, bill, r, e.hp, e.maxHp);
+        _drawHpBar(canvas, bill.dx, bill.dy - r - 6, r, e.hp, e.maxHp);
       } else {
         // 유닛: 발밑 앵커 전신 스프라이트 + 소유자 베이스 링.
         _drawOwnerBase(canvas, ground, r, e.owner);
@@ -310,9 +310,9 @@ class BattleGame extends FlameGame {
           _drawIcon(canvas, icon, Offset(ground.dx, ground.dy - r * 1.6 - bob),
               r, Colors.white);
         }
-        // HP바: 옛 위치(T4에서 topY로 이관).
-        _drawHpBar(canvas, Offset(ground.dx, ground.dy - r * 1.6 - bob), r,
-            e.hp, e.maxHp);
+        // HP바: topY(머리 위) 앵커, bob 따라 움직임.
+        _drawHpBar(canvas, ground.dx,
+            FieldSpriteGeometry.topY(ground, r) - 6 - bob, r, e.hp, e.maxHp);
       }
     }
   }
@@ -494,13 +494,12 @@ class BattleGame extends FlameGame {
               : const Color(0xFFD85A30));
   }
 
-  void _drawHpBar(
-      Canvas canvas, Offset c, double r, double hp, double maxHp) {
+  void _drawHpBar(Canvas canvas, double cx, double barTop, double r,
+      double hp, double maxHp) {
     final hpFrac = (maxHp <= 0 ? 0.0 : (hp / maxHp)).clamp(0.0, 1.0);
-    final top = c.dy - r - 6;
-    canvas.drawRect(Rect.fromLTWH(c.dx - r, top, r * 2, 3),
+    canvas.drawRect(Rect.fromLTWH(cx - r, barTop, r * 2, 3),
         Paint()..color = Colors.black54);
-    canvas.drawRect(Rect.fromLTWH(c.dx - r, top, r * 2 * hpFrac, 3),
+    canvas.drawRect(Rect.fromLTWH(cx - r, barTop, r * 2 * hpFrac, 3),
         Paint()..color = const Color(0xFF1D9E75));
   }
 
