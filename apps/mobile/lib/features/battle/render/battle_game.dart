@@ -336,7 +336,9 @@ class BattleGame extends FlameGame {
       final r = (g.isStructure ? 26.0 : 14.0) * sc;
       final a = (1 - g.age / _Ghost.fadeDuration).clamp(0.0, 1.0);
       _drawShadow(canvas, ground, r, alpha: 0.3 * a);
-      final c = Offset(ground.dx, ground.dy - r * 1.6);
+      final c = g.isStructure
+          ? Offset(ground.dx, ground.dy - r * 1.6) // 구조물: 기존 유지
+          : Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, r));
       final paint = Paint()..color = g.color.withValues(alpha: 0.6 * a);
       // 살아있는 빌보드와 같은 모양으로 페이드(구조물=RRect, 유닛=원) — 모양 튐 방지.
       if (g.isStructure) {
