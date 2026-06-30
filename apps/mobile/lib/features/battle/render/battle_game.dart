@@ -360,7 +360,8 @@ class BattleGame extends FlameGame {
       final y = p.sy + (p.ty - p.sy) * p.t;
       final sc = vp.scaleAt(y);
       final ground = vp.logicalToScreen(Vec2(x, y));
-      final c = Offset(ground.dx, ground.dy - 14 * sc); // 빌보드 높이 근사
+      final c =
+          Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, 14 * sc));
       canvas.drawCircle(
           c, 5 * sc, Paint()..color = p.color.withValues(alpha: 0.35)); // 글로우
       canvas.drawCircle(c, 2.6 * sc, Paint()..color = p.color);
@@ -373,7 +374,7 @@ class BattleGame extends FlameGame {
       final a = (1 - prog).clamp(0.0, 1.0);
       final sc = vp.scaleAt(s.y);
       final ground = vp.logicalToScreen(Vec2(s.x, s.y));
-      final c = Offset(ground.dx, ground.dy - 14 * sc);
+      final c = Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, 14 * sc));
       final rad = (5 + 16 * prog) * sc; // 확장
       canvas.drawCircle(
           c,
@@ -417,7 +418,7 @@ class BattleGame extends FlameGame {
       final a = (1 - prog).clamp(0.0, 1.0);
       final sc = vp.scaleAt(b.y);
       final ground = vp.logicalToScreen(Vec2(b.x, b.y));
-      final c = Offset(ground.dx, ground.dy - 14 * sc);
+      final c = Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, 14 * sc));
       final rad = (8 + 38 * prog) * sc;
       canvas.drawCircle(
           c,
