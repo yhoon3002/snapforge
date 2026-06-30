@@ -10,6 +10,12 @@ import '../sim/battle_config.dart';
 import '../sim/battle_field.dart';
 import '../sim/vec2.dart';
 import 'battle_viewport.dart';
+import 'field_sprite_geometry.dart';
+
+// ── 필드 유닛 렌더 B 튜닝 상수(렌더 전용·핫리로드) ──
+const double _kIdleOmega = 3.0; // idle bob 각속도(기존값 유지)
+const double _kIdleAmp = 3.0; // idle bob 진폭(기존값 유지)
+const double _kPhaseStep = 0.7; // id별 위상 desync(기존값 유지) — 군무 방지
 
 /// 2.5D 전투 렌더. 사다리꼴 퍼스펙티브 보드 + 그림자 깔린 아이콘 빌보드 +
 /// y 깊이 정렬. lunge/flash 유지. sim·BattleState 무변경(읽기 전용).
@@ -245,26 +251,44 @@ class BattleGame extends FlameGame {
       final ground = vp.logicalToScreen(Vec2(lx, ly));
       final sc = vp.scaleAt(ly);
       final r = (e.isStructure ? 26.0 : 14.0) * sc;
-      _drawShadow(canvas, ground, r); // 그림자 지면 고정(bob 안 함)
-      // idle bob: 아이콘 빌보드만 세로로 살짝(구조물 제외). 그림자와 분리.
-      final bob = e.isStructure
-          ? 0.0
-          : math.sin(_elapsed * 3.0 + e.id * 0.7) * 3.0 * sc;
-      // 빌보드: 접지점 위로 세움
-      final bill = Offset(ground.dx, ground.dy - r * 1.6 - bob);
-      // 피격 flash: 직전 스텝 피해 입은 엔티티는 흰색 틴트
+      _drawShadow(canvas, ground, r); // 그림자 지면 고정
       final color =
           damaged.contains(e.id) ? Colors.white : colorForElement(e.element);
-      _drawBillboard(canvas, bill, r, color, e.isStructure, e.owner);
       final card = cardLookup[e.cardId];
       final art = card != null ? _artCache[card.id] : null;
-      if (art != null) {
-        _drawArtImage(canvas, art, bill, r); // 생성 스프라이트(위치·스케일은 동일)
+
+      if (e.isStructure) {
+        // 구조물(타워/킹): 기존 빌보드 경로 유지(무변경).
+        final bill = Offset(ground.dx, ground.dy - r * 1.6);
+        _drawBillboard(canvas, bill, r, color, true, e.owner);
+        if (art != null) {
+          _drawArtImage(canvas, art, bill, r);
+        } else {
+          final icon = card?.icon ?? (e.isKing ? Icons.castle : Icons.shield);
+          _drawIcon(canvas, icon, bill, r, Colors.white);
+        }
+        _drawHpBar(canvas, bill, r, e.hp, e.maxHp);
       } else {
-        final icon = card?.icon ?? (e.isKing ? Icons.castle : Icons.shield);
-        _drawIcon(canvas, icon, bill, r, Colors.white); // 폴백
+        // 유닛: 발밑 앵커 전신 스프라이트 + 소유자 베이스 링.
+        _drawOwnerBase(canvas, ground, r, e.owner);
+        // idle bob(상시) — id별 위상 desync 유지(군무 방지).
+        final bob = math.sin(_elapsed * _kIdleOmega + e.id * _kPhaseStep) *
+            _kIdleAmp *
+            sc;
+        if (art != null) {
+          final rect = FieldSpriteGeometry.spriteRect(ground, r,
+              imgW: art.width.toDouble(), imgH: art.height.toDouble(), bob: bob);
+          _drawSpriteFullBody(canvas, art, rect);
+        } else {
+          // 폴백 아이콘: 옛 토큰 위치(T5에서 bodyMid로 이관).
+          final icon = card?.icon ?? Icons.shield;
+          _drawIcon(canvas, icon, Offset(ground.dx, ground.dy - r * 1.6 - bob),
+              r, Colors.white);
+        }
+        // HP바: 옛 위치(T4에서 topY로 이관).
+        _drawHpBar(canvas, Offset(ground.dx, ground.dy - r * 1.6 - bob), r,
+            e.hp, e.maxHp);
       }
-      _drawHpBar(canvas, bill, r, e.hp, e.maxHp);
     }
   }
 
@@ -401,6 +425,26 @@ class BattleGame extends FlameGame {
             ..strokeWidth = 2.0 * sc
             ..color = const Color(0xFF6FE9FF).withValues(alpha: 0.7));
     }
+  }
+
+  /// 유닛 소유자 베이스 타원링(발밑 지면 고정). 디스크+링 대체.
+  void _drawOwnerBase(Canvas canvas, Offset ground, double r, Owner owner) {
+    final c = owner == Owner.me
+        ? const Color(0xFFEF9F27)
+        : const Color(0xFFD85A30);
+    canvas.drawOval(
+        Rect.fromCenter(center: ground, width: r * 2.2, height: r * 0.9),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0
+          ..color = c.withValues(alpha: 0.85));
+  }
+
+  /// 크롭 없는 전신 스프라이트(발밑 앵커 rect에 직접). 정사각 크롭·외곽 원 제거.
+  void _drawSpriteFullBody(Canvas canvas, ui.Image img, Rect dst) {
+    final src = Rect.fromLTWH(
+        0, 0, img.width.toDouble(), img.height.toDouble());
+    canvas.drawImageRect(img, src, dst, Paint());
   }
 
   void _drawBillboard(Canvas canvas, Offset c, double r, Color color,
