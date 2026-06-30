@@ -19,7 +19,7 @@ const double _kPhaseStep = 0.7; // id별 위상 desync(기존값 유지) — 군
 const double _kWalkOmega = 8.0; // walk bob 각속도
 const double _kWalkAmp = 2.5; // walk bob 추가 진폭
 const double _kSwayOmega = 8.0; // sway 각속도
-const double _kSwayAmp = 4.0; // sway 가로 진폭
+const double _kSwayAmp = 2.5; // sway 가로 진폭(4.0→2.5: 도는 느낌 완화, 약간은 유지=토큰보다 나음)
 const double _kSwayPhase = 1.5708; // bob↔sway 위상차(π/2)
 const double _kMoveEps = 0.05; // 이동 판정 임계(틱당 논리 변위)
 
