@@ -5,7 +5,6 @@ from fastapi import FastAPI
 
 from app.api import api_router
 from app.core.config import settings
-from app.core.db import init_db
 
 # 진단 로그(파이프라인 fal 호출/검증/fallback 단)를 콘솔에 보이게 한다.
 # root는 WARNING으로 두고(httpx/fal/anthropic 등 서드파티 INFO 소음·바디 유출 방지)
@@ -16,10 +15,8 @@ logging.getLogger("app").setLevel(logging.INFO)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 개발 편의: 시작 시 pgvector 확장 + 테이블 생성.
-    # 운영에선 이 블록을 제거하고 Alembic 마이그레이션으로 대체한다.
-    if settings.debug:
-        await init_db()
+    # 스키마는 Alembic 마이그레이션으로만 관리한다(create_all 은퇴).
+    # 개발: docker compose up → `alembic upgrade head`(또는 reset_db) 후 기동.
     yield
 
 
