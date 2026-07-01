@@ -71,7 +71,12 @@ Flutter (`apps/mobile/lib`)
 
 ## 개발 실행
 - 인프라: 루트에서 `docker compose up -d` (postgres+pgvector, redis)
-- 백엔드: `cd apps/backend && python -m uvicorn app.main:app --reload` (venv 활성화 후; `python -m` 필수 — 시스템 uvicorn 충돌 회피). 백엔드 테스트는 `DEBUG=false pytest`(lifespan의 init_db 회피).
-- 촬영→카드 파이프라인(A1): `apps/backend/.env`에 `CLAUDE_API_KEY`(필수)·`FAL_KEY`(없으면 stub echo). **A1 캐시 DB: docker compose up → `DEBUG=false python -m app.scripts.reset_db`**(A1 컬럼 반영). 백엔드 테스트 `DEBUG=false pytest`(repo 통합은 `snapforge_test` DB[pgvector]). 모바일은 `flutter run --dart-define=BACKEND_URL=http://<맥LAN/터널>`. 실기기에서 2콜 end-to-end(같은 물체 2회→MISS→HIT) 확인.
+- 백엔드: `cd apps/backend && python -m uvicorn app.main:app --reload` (venv 활성화 후; `python -m` 필수 — 시스템 uvicorn 충돌 회피). 백엔드 테스트는 `DEBUG=false pytest`.
+- 백엔드 스키마(Alembic):
+  - 최초/새 마이그레이션 pull 후: `docker compose up -d` → `cd apps/backend && alembic upgrade head` → uvicorn.
+  - 일상 원샷 초기화(데이터 버림): `cd apps/backend && DEBUG=true python -m app.scripts.reset_db`(drop_all + alembic upgrade head).
+  - 증분(데이터 보존): 모델 수정 → `alembic revision --autogenerate -m "..."` → **생성물 리뷰(pgvector/enum/server_default 수동 확인)** → `alembic upgrade head`. downgrade는 dev 편의(prod 롤백 아님).
+  - 스키마 진실은 마이그레이션(create_all 은퇴).
+- 촬영→카드 파이프라인(A1): `apps/backend/.env`에 `CLAUDE_API_KEY`(필수)·`FAL_KEY`(없으면 stub echo). **A1 캐시 DB: docker compose up → `DEBUG=true python -m app.scripts.reset_db`**(drop + upgrade head, A1 컬럼 반영). 백엔드 테스트 `DEBUG=false pytest`(repo 통합은 `snapforge_test` DB[pgvector]). 모바일은 `flutter run --dart-define=BACKEND_URL=http://<맥LAN/터널>`. 실기기에서 2콜 end-to-end(같은 물체 2회→MISS→HIT) 확인.
 - 모바일(시뮬레이터): `cd apps/mobile && flutter run` → hot reload `r`
 - 모바일(실기기 카메라 테스트): `flutter run --release -d <device-id>` — 디버그 attach가 iOS 26.5에서 불안정해서(Xcode 최신화 전까지) 릴리즈로 단독 실행해 확인.

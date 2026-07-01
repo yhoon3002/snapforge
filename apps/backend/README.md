@@ -31,7 +31,7 @@ uvicorn app.main:app --reload
 - API 문서: http://localhost:8000/docs
 - 헬스 체크: http://localhost:8000/api/v1/health
 
-`DEBUG=true`이면 서버 시작 시 `vector` 확장 설치 + 테이블이 자동 생성된다 (개발 편의).
+`DEBUG=true`이면 서버 시작 시 `vector` 확장이 설치된다. 스키마는 Alembic 마이그레이션으로 관리(`alembic upgrade head` 또는 `python -m app.scripts.reset_db`).
 
 ## 프로젝트 구조
 
@@ -41,7 +41,7 @@ app/
 ├── api.py             # 라우터 (health)
 ├── core/
 │   ├── config.py      # 설정 (pydantic-settings)
-│   └── db.py          # 비동기 엔진 / 세션 / init_db
+│   └── db.py          # 비동기 엔진 / 세션
 └── models/            # SQLModel ORM (도메인 1)
     ├── enums.py       # ElementType(5종 상성), Rarity
     ├── user.py
@@ -62,6 +62,6 @@ app/
 
 ## 다음 단계 (메모)
 
-- 운영 마이그레이션: `init_db`의 `create_all` 대신 **Alembic** 도입.
+- 스키마 변경: 모델 수정 → `alembic revision --autogenerate -m "..."` → 생성물 리뷰(pgvector/enum 수동 확인) → `alembic upgrade head`. downgrade는 dev 편의, prod 롤백 수단이 아님.
 - 임베딩 차원: `canonical_item.EMBED_DIM`은 테이블 정의 시점에 고정되므로 CLIP 모델과 일치시킬 것.
 - 이후 도메인(전투·소셜, 보상·코스메틱, 결제·원장, 시즌·패스)과 변환 파이프라인(VLM → CLIP → 룰북 → 아트)을 추가.
