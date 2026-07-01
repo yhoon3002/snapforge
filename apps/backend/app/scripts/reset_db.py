@@ -19,6 +19,7 @@ async def _reset() -> None:
     # 1) 전체 drop(테이블 + enum 타입)
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.drop_all)
+        await conn.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
         await conn.exec_driver_sql("DROP TYPE IF EXISTS rarity")
         await conn.exec_driver_sql("DROP TYPE IF EXISTS elementtype")
     # 2) 마이그레이션으로 재구축 — async env.py가 내부 asyncio.run을 쓰므로

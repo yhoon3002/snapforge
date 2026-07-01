@@ -78,12 +78,13 @@ async def test_add_column_preserves_existing_data(session):
         op.add_column("effect", sa.Column("demo_note", sa.String(), nullable=True))
     await conn.run_sync(_add)  # 마이그레이션의 add_column과 동일 연산
 
-    rows = list(await session.execute(text("SELECT name, demo_note FROM effect")))
-    assert len(rows) == 1                       # 기존 행 보존됨(소실 X)
-    assert rows[0][0] == "demo_effect"
-    assert rows[0][1] is None                   # 새 컬럼 = null
-
-    def _drop(sync_conn):                        # 격리: 스키마 원복
-        op = Operations(MigrationContext.configure(sync_conn))
-        op.drop_column("effect", "demo_note")
-    await conn.run_sync(_drop)
+    try:
+        rows = list(await session.execute(text("SELECT name, demo_note FROM effect")))
+        assert len(rows) == 1                       # 기존 행 보존됨(소실 X)
+        assert rows[0][0] == "demo_effect"
+        assert rows[0][1] is None                   # 새 컬럼 = null
+    finally:
+        def _drop(sync_conn):                        # 격리: 스키마 원복
+            op = Operations(MigrationContext.configure(sync_conn))
+            op.drop_column("effect", "demo_note")
+        await conn.run_sync(_drop)
