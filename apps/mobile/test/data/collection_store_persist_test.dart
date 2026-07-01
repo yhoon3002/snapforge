@@ -70,4 +70,14 @@ void main() {
     await store.init(); // must not throw
     expect(store.cards.length, mockCollection.length); // mock intact, no captured added
   });
+
+  test('finding I: add()가 init 로드 카드와 같은 id면 이중 prepend 방어(1회만)', () async {
+    // 레이스 결과 재현: init이 로드할 카드와 동일 id를 add()로 먼저 넣음.
+    final store = CollectionStore(repository: FakeRepo([_cap('gen-1')]));
+    store.add(_cap('gen-1')); // 인메모리 [gen-1, ...mock]
+    await store.init(); // captured [gen-1] prepend → id 중복 제거로 1회만
+    expect(store.cards.where((c) => c.id == 'gen-1').length, 1);
+    expect(store.cards.first.id, 'gen-1');
+    expect(store.cards.length, mockCollection.length + 1);
+  });
 }

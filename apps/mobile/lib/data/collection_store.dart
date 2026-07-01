@@ -27,6 +27,10 @@ class CollectionStore extends ChangeNotifier {
       final captured = await _repo!.loadCaptured();
       if (captured.isEmpty) return;
       _cards.insertAll(0, captured); // 촬영이 mock 앞
+      // finding I 가드: add()가 init 갭에 겹치면 같은 id가 add·captured 양쪽에 들어와
+      // 이중 prepend됨 → id 중복 제거(첫 항목=captured 유지). 비현실적이나 싸고 확실.
+      final seen = <String>{};
+      _cards.retainWhere((c) => seen.add(c.id));
       notifyListeners();
     } catch (e, st) {
       debugPrint('CollectionStore.init failed (mock-only this session): $e\n$st');
