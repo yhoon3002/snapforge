@@ -22,11 +22,15 @@ class CollectionStore extends ChangeNotifier {
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
-    _repo ??= LocalCollectionRepository(await getApplicationDocumentsDirectory());
-    final captured = await _repo!.loadCaptured();
-    if (captured.isEmpty) return;
-    _cards.insertAll(0, captured); // 촬영이 mock 앞
-    notifyListeners();
+    try {
+      _repo ??= LocalCollectionRepository(await getApplicationDocumentsDirectory());
+      final captured = await _repo!.loadCaptured();
+      if (captured.isEmpty) return;
+      _cards.insertAll(0, captured); // 촬영이 mock 앞
+      notifyListeners();
+    } catch (e, st) {
+      debugPrint('CollectionStore.init failed (mock-only this session): $e\n$st');
+    }
   }
 
   void add(OwnedCard card) {

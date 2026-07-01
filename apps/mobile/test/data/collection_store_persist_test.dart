@@ -5,6 +5,15 @@ import 'package:snapforge/data/collection_store.dart';
 import 'package:snapforge/data/mock/mock_data.dart';
 import 'package:snapforge/data/models/game_models.dart';
 
+class FakeThrowingRepo implements CollectionRepository {
+  @override
+  Future<List<OwnedCard>> loadCaptured() async => throw Exception('boom');
+  @override
+  Future<void> addCaptured(OwnedCard card) async {}
+  @override
+  Future<void> removeCaptured(String id) async {}
+}
+
 class FakeRepo implements CollectionRepository {
   final List<OwnedCard> stored;
   final List<OwnedCard> added = [];
@@ -54,5 +63,11 @@ void main() {
     await store.init(); // 두 번째 호출 — 무시돼야 함
     expect(store.cards.length, mockCollection.length + 1);
     expect(store.cards.where((c) => c.id == 'gen-1').length, 1);
+  });
+
+  test('init() repo 실패 시 throw 없이 완료, mock 보존', () async {
+    final store = CollectionStore(repository: FakeThrowingRepo());
+    await store.init(); // must not throw
+    expect(store.cards.length, mockCollection.length); // mock intact, no captured added
   });
 }
