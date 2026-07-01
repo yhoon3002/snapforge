@@ -47,4 +47,12 @@ void main() {
     final store = CollectionStore(repository: FakeRepo());
     expect(store.cards.length, mockCollection.length);
   });
+
+  test('init() 멱등: 두 번 호출해도 촬영 카드는 1회만 prepend', () async {
+    final store = CollectionStore(repository: FakeRepo([_cap('gen-1')]));
+    await store.init();
+    await store.init(); // 두 번째 호출 — 무시돼야 함
+    expect(store.cards.length, mockCollection.length + 1);
+    expect(store.cards.where((c) => c.id == 'gen-1').length, 1);
+  });
 }

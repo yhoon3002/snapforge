@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -15,11 +13,15 @@ class CollectionStore extends ChangeNotifier {
 
   CollectionRepository? _repo;
   final List<OwnedCard> _cards = List.of(mockCollection);
+  bool _initialized = false;
 
   List<OwnedCard> get cards => List.unmodifiable(_cards);
 
   /// 촬영 카드 백그라운드 로드 → 앞에 prepend. main에서 await 없이 호출.
+  /// 멱등: 두 번 호출해도 prepend는 1회만.
   Future<void> init() async {
+    if (_initialized) return;
+    _initialized = true;
     _repo ??= LocalCollectionRepository(await getApplicationDocumentsDirectory());
     final captured = await _repo!.loadCaptured();
     if (captured.isEmpty) return;
@@ -30,7 +32,7 @@ class CollectionStore extends ChangeNotifier {
   void add(OwnedCard card) {
     _cards.insert(0, card); // 즉시 UI
     notifyListeners();
-    unawaited(_repo?.addCaptured(card)); // best-effort 영속
+    _repo?.addCaptured(card).ignore(); // best-effort 영속 (오류 삼킴)
   }
 }
 
