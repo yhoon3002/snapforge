@@ -77,4 +77,34 @@ void main() {
     expect(await LocalCollectionRepository(dir).loadCaptured(), isEmpty);
     expect(File('${dir.path}/collection_images/gen-r.png').existsSync(), isFalse);
   });
+
+  test('removeCaptured: path-traversal id는 무시(센티넬 파일 보존)', () async {
+    // sentinel 파일을 baseDir 바로 아래에 생성(collection_images/ 밖)
+    final sentinel = File('${dir.path}/secret.png');
+    await sentinel.writeAsBytes(Uint8List.fromList([1, 2, 3]));
+    final repo = LocalCollectionRepository(dir);
+    // '../secret' → <imagesDir>/../secret.png = <baseDir>/secret.png 에 해당
+    await repo.removeCaptured('../secret'); // throw 없어야 함
+    expect(sentinel.existsSync(), isTrue); // 센티넬 파일 살아있어야 함
+  });
+
+  test('부분손상 JSON: 유효 카드 1장 + 손상 1항목 → 유효 카드만 반환', () async {
+    final f = File('${dir.path}/collection.json');
+    // 손상 항목: id 필드 없는 Map → fromJson의 `j['id'] as String` 에서 throw
+    final malformed = {'name': 'bad', 'element': 'metal', 'rarity': 'common',
+      'effect': 'none', 'effectName': '', 'effectDesc': '', 'level': 1,
+      'attack': 25, 'health': 25, 'speed': 25, 'special': 25, 'canonicalKey': ''};
+    // 유효 항목
+    final valid = {'id': 'ok-card', 'name': 'good', 'element': 'metal',
+      'rarity': 'common', 'effect': 'none', 'effectName': '', 'effectDesc': '',
+      'level': 1, 'attack': 25, 'health': 25, 'speed': 25, 'special': 25,
+      'canonicalKey': 'k'};
+    await f.writeAsString(jsonEncode({
+      'schemaVersion': kCollectionSchemaVersion,
+      'cards': [malformed, valid],
+    }));
+    final loaded = await LocalCollectionRepository(dir).loadCaptured();
+    expect(loaded.length, 1);
+    expect(loaded.first.id, 'ok-card');
+  });
 }

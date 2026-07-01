@@ -37,18 +37,23 @@ class LocalCollectionRepository implements CollectionRepository {
         await _reset();
         return [];
       }
-      final metas = (root['cards'] as List).cast<Map<String, dynamic>>();
+      final metas = (root['cards'] as List);
       final out = <OwnedCard>[];
       for (final m in metas) {
-        final id = m['id'] as String;
-        Uint8List? art;
-        final imgf = _imageFile(id);
-        if (imgf.existsSync()) art = await imgf.readAsBytes();
-        out.add(OwnedCard.fromJson(m, artBytes: art));
+        try {
+          final map = m as Map<String, dynamic>;
+          final id = map['id'] as String;
+          Uint8List? art;
+          final imgf = _imageFile(id);
+          if (imgf.existsSync()) art = await imgf.readAsBytes();
+          out.add(OwnedCard.fromJson(map, artBytes: art));
+        } catch (_) {
+          continue; // 개별 항목 손상 → 스킵, 나머지 계속 로드
+        }
       }
       return out;
     } catch (_) {
-      return []; // 손상/파싱 실패 → 빈 목록(크래시 금지)
+      return []; // 파일 전체 손상/파싱 실패 → 빈 목록(크래시 금지)
     }
   }
 
@@ -75,6 +80,7 @@ class LocalCollectionRepository implements CollectionRepository {
   @override
   Future<void> removeCaptured(String id) {
     return _enqueue(() async {
+      if (!_safeId.hasMatch(id)) return; // path-traversal 방어
       _cache ??= await _readFromDisk();
       _cache!.removeWhere((c) => c.id == id);
       final imgf = _imageFile(id);
