@@ -59,4 +59,22 @@ void main() {
     expect(r.description, 'yellow banana');
     expect(r.raw['description'], 'yellow banana'); // generate-art 핸드오프
   });
+
+  test('generate-art 카드 빌드: 인식 canonicalKey 전파(MISS도 walk 가능)', () {
+    // MISS 인식 — recognize가 canonicalKey를 실어 보냄
+    final r = parseRecognize(jsonDecode('''
+      {"status":"miss","canonicalKey":"banana","description":"yellow banana",
+       "card":{"name":"바나나","element":"organic","attack":40,"health":30,
+       "speed":20,"special":10,"effect":"explode","rarity":"epic"}}''')
+        as Map<String, dynamic>);
+    // generate-art 응답: 스프라이트 생성됨, canonicalKey는 바디에 없음(인식에서 전파해야)
+    final artJson = jsonDecode('''
+      {"name":"바나나","element":"organic","attack":40,"health":30,
+       "speed":20,"special":10,"effect":"explode","rarity":"epic",
+       "spriteBase64":"aGVsbG8="}''') as Map<String, dynamic>;
+    final card = ownedCardFromGenerateArt(artJson, r);
+    expect(card.canonicalKey, 'banana'); // 전파 → ensureWalk가 generate-pose 호출 가능
+    expect(card.id, r.card!.id); // 기존 id 유지
+    expect(card.artBytes, isNotNull); // 생성 스프라이트 유지
+  });
 }

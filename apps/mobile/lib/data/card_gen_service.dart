@@ -68,6 +68,12 @@ OwnedCard ownedCardFromResponse(Map<String, dynamic> j,
   );
 }
 
+/// 순수: generate-art 응답 + 인식결과 → OwnedCard. 인식의 canonicalKey를 카드에 전파
+/// (MISS 카드에도 키를 실어야 CollectionStore.ensureWalk가 generate-pose를 호출해 walk 생성;
+/// 빈 키면 ensureWalk가 단락돼 walk가 안 생김).
+OwnedCard ownedCardFromGenerateArt(Map<String, dynamic> j, RecognitionResult r) =>
+    ownedCardFromResponse(j, id: r.card!.id, canonicalKey: r.canonicalKey);
+
 class RecognitionResult {
   final String status; // hit | miss | retake
   final OwnedCard? card; // retake면 null (hit/miss는 non-null)
@@ -121,6 +127,6 @@ Future<OwnedCard> generateArt(Uint8List bytes, RecognitionResult r) async {
       await req.send().timeout(const Duration(seconds: 120)));
   if (resp.statusCode != 200) throw Exception('생성 실패(${resp.statusCode})');
   final j = jsonDecode(resp.body) as Map<String, dynamic>;
-  return ownedCardFromResponse(j,
-      id: r.card!.id); // miss 경로에서만 호출 → card non-null
+  // miss 경로에서만 호출 → card non-null. canonicalKey 전파(walk 파이프라인).
+  return ownedCardFromGenerateArt(j, r);
 }
