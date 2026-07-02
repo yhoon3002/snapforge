@@ -154,6 +154,7 @@ class OwnedCard {
   final String effectDesc;
   final EffectId effect; // 시뮬 효과 ability(사이클 C)
   final Uint8List? artBytes; // 생성 스프라이트(null→icon 폴백)
+  final Uint8List? walkArtBytes; // 걷기 포즈(C, null→idle+bob/sway 폴백)
   final String canonicalKey; // 서버 canonical_item 슬러그(미래 dedup/서버스왑 키; 지금 dedup 미구현)
   const OwnedCard({
     required this.id,
@@ -170,11 +171,21 @@ class OwnedCard {
     required this.effectDesc,
     this.effect = EffectId.none,
     this.artBytes,
+    this.walkArtBytes,
     this.canonicalKey = '',
   });
 
   /// 스탯 파생 덱 코스트(1–9). rarity는 코스메틱 전용.
   int get deckCost => costFromStats(attack, health, speed, special, effect);
+
+  /// walk 포즈 세팅용(set-only; walk는 지우지 않음). 나머지 필드 보존.
+  OwnedCard copyWith({Uint8List? walkArtBytes}) => OwnedCard(
+        id: id, name: name, element: element, rarity: rarity, icon: icon,
+        level: level, attack: attack, health: health, speed: speed,
+        special: special, effectName: effectName, effectDesc: effectDesc,
+        effect: effect, artBytes: artBytes, canonicalKey: canonicalKey,
+        walkArtBytes: walkArtBytes ?? this.walkArtBytes,
+      );
 
   /// 영속화용 메타(artBytes·icon 제외 — 이미지는 별도 파일, icon은 고정 폴백).
   Map<String, dynamic> toJson() => {
@@ -194,7 +205,7 @@ class OwnedCard {
       };
 
   /// 메타 + (선택)이미지 바이트 → OwnedCard. enum은 이름 매칭(unknown→기본값).
-  factory OwnedCard.fromJson(Map<String, dynamic> j, {Uint8List? artBytes}) =>
+  factory OwnedCard.fromJson(Map<String, dynamic> j, {Uint8List? artBytes, Uint8List? walkArtBytes}) =>
       OwnedCard(
         id: j['id'] as String,
         name: j['name'] as String? ?? '',
@@ -211,6 +222,7 @@ class OwnedCard {
         effect: _enumByName(EffectId.values, j['effect'], EffectId.none),
         canonicalKey: j['canonicalKey'] as String? ?? '',
         artBytes: artBytes,
+        walkArtBytes: walkArtBytes,
       );
 }
 
