@@ -64,6 +64,20 @@ async def test_enum_labels_match_models(session):
     )
 
 
+async def test_walk_columns_present(session):
+    """C 마이그레이션: canonical_item에 walk 3컬럼이 생성됐는지(전부 nullable)."""
+    conn = await session.connection()
+    rows = await conn.execute(text(
+        "SELECT column_name, is_nullable FROM information_schema.columns "
+        "WHERE table_name='canonical_item' AND column_name LIKE 'walk_%'"))
+    cols = {r[0]: r[1] for r in rows}
+    assert cols == {
+        "walk_sprite_base64": "YES",
+        "walk_status": "YES",
+        "walk_requested_at": "YES",
+    }
+
+
 async def test_add_column_preserves_existing_data(session):
     """데이터 보존 실증: 기존 행이 있는 테이블에 add_column(마이그레이션 연산)해도
     행이 보존된다(drop+create가 아니라 ALTER). deck_cost 사건 재발 불가의 증명."""

@@ -62,7 +62,20 @@ class CanonicalItem(SQLModel, table=True):
     category: Optional[str] = Field(default=None)  # A1 미사용(파이프라인 미생산, 항상 NULL) — A2/후속
     degraded: bool = Field(default=False)           # 검증 강등·force-regen 후보
 
+    # 멀티포즈 C(walk): 물체당 1회 Kontext 생성·캐시. 렌더가 이동중 walk로 스왑.
+    # 전부 nullable(기존 행 안전·drift 클린). walk_status None ≡ WALK_NONE.
+    walk_sprite_base64: Optional[str] = Field(default=None)   # rembg 후 walk PNG base64
+    walk_status: Optional[str] = Field(default=None)          # None|pending|ready|failed
+    walk_requested_at: Optional[datetime] = Field(default=None)  # pending 진입 시각(stale 복구)
+
     # 관계
     effect: Optional["Effect"] = Relationship(back_populates="items")
     discoverer: Optional["User"] = Relationship(back_populates="discovered_items")
     instances: list["UserCard"] = Relationship(back_populates="canonical_item")
+
+
+# walk_status 값(평문 str; None ≡ WALK_NONE). repo·pose_pipeline 공유(순환 회피).
+WALK_NONE = "none"
+WALK_PENDING = "pending"
+WALK_READY = "ready"
+WALK_FAILED = "failed"
