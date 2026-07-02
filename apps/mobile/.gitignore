@@ -2,3 +2,6 @@
 build/
 .flutter-plugins
 .flutter-plugins-dependencies
+
+# 테스트 커버리지 산출물(로컬 부산물, 커밋 안 함)
+coverage/

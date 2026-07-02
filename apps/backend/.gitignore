@@ -9,3 +9,7 @@ __pycache__/
 out_*.png
 real_out_*.png
 recog*.json
+
+# 멀티포즈 일관성 spike(버려질 실험 + 산출물, 커밋 안 함)
+spike_multipose.py
+spike_out/
