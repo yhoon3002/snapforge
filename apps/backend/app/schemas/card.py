@@ -34,3 +34,16 @@ class RecognitionInput(BaseModel):
     rarity: str
     canonicalKey: str = ""
     description: str = ""
+
+
+class GeneratePoseInput(BaseModel):
+    canonicalKey: str
+
+
+class WalkStatusResponse(BaseModel):
+    walkStatus: str
+
+
+class PosePayload(BaseModel):
+    walkStatus: str
+    walkSpriteBase64: Optional[str] = None

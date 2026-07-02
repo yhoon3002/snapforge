@@ -3,12 +3,17 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form,
+                     HTTPException, Response, UploadFile)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.schemas.card import CardPayload, RecognitionInput, RecognizeResponse
+from app.models.canonical_item import utcnow
+from app.schemas.card import (CardPayload, GeneratePoseInput, PosePayload,
+                              RecognitionInput, RecognizeResponse,
+                              WalkStatusResponse)
 from app.services import canonical_repo as repo
+from app.services import pose_pipeline
 from app.integrations import fal_gen
 from app.services.card_pipeline import generate_art, recognize
 
@@ -67,6 +72,26 @@ async def generate_art_endpoint(response: Response, photo: UploadFile = File(...
     response.headers["X-Gen-Config"] = (
         f"model={model};tmpl={tmpl};guidance={g_str};seed={out.get('seed', 0)}")
     return CardPayload(**out["card"])
+
+
+@router.post("/generate-pose", response_model=WalkStatusResponse)
+async def generate_pose(body: GeneratePoseInput, background: BackgroundTasks,
+                        session: AsyncSession = Depends(get_session)):
+    item = await repo.get_by_key(session, body.canonicalKey)
+    if item is None:
+        raise HTTPException(status_code=404, detail="canonical_item 없음")
+    status = await pose_pipeline.request_walk(session, item, background, utcnow())
+    return WalkStatusResponse(walkStatus=status)
+
+
+@router.get("/pose/{key}", response_model=PosePayload)
+async def get_pose(key: str, session: AsyncSession = Depends(get_session)):
+    item = await repo.get_by_key(session, key)
+    if item is None:
+        raise HTTPException(status_code=404, detail="canonical_item 없음")
+    status = item.walk_status or "none"
+    sprite = item.walk_sprite_base64 if status == "ready" else None
+    return PosePayload(walkStatus=status, walkSpriteBase64=sprite)
 
 
 @router.delete("/canonical/{key}", status_code=204)

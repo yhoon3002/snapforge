@@ -82,3 +82,20 @@ async def bump_capture(session: AsyncSession, item: CanonicalItem) -> None:
     item.capture_count += 1
     session.add(item)
     await session.commit()
+
+
+async def set_walk_pending(session: AsyncSession, item: CanonicalItem, now) -> None:
+    item.walk_status = "pending"
+    # walk_requested_at은 TIMESTAMP WITHOUT TIME ZONE(naive) — asyncpg는 tz-aware를
+    # 거부하므로 created_at(card_to_values)과 같은 관례로 strip.
+    item.walk_requested_at = now.replace(tzinfo=None) if now.tzinfo else now
+    session.add(item)
+    await session.commit()
+
+
+async def set_walk_result(session: AsyncSession, item: CanonicalItem,
+                          sprite_b64, status: str) -> None:
+    item.walk_sprite_base64 = sprite_b64
+    item.walk_status = status
+    session.add(item)
+    await session.commit()
