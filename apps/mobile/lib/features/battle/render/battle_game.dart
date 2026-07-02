@@ -11,6 +11,7 @@ import '../sim/battle_field.dart';
 import '../sim/vec2.dart';
 import 'battle_viewport.dart';
 import 'field_sprite_geometry.dart';
+import 'pose_select.dart';
 
 // ── 필드 유닛 렌더 B 튜닝 상수(렌더 전용·핫리로드) ──
 const double _kIdleOmega = 3.0; // idle bob 각속도(기존값 유지)
@@ -42,6 +43,7 @@ class BattleGame extends FlameGame {
   final Map<int, double> _healAccum = {}; // 회복 누적(틱당 <1이라 누적해 +X 1회 표시)
   int _lastVfxTick = -1; // VFX 스폰을 sim 틱당 1회로 게이트(렌더 프레임 중복 방지)
   final Map<String, ui.Image> _artCache = {}; // cardId→스프라이트 1회 디코드(프레임당 디코드 금지)
+  final Map<String, ui.Image> _walkCache = {}; // cardId→walk 스프라이트 1회 디코드
 
   /// 생성 스프라이트(artBytes)를 cardId당 1회 디코드해 캐시. draw는 read만.
   @override
@@ -56,6 +58,16 @@ class BattleGame extends FlameGame {
       } catch (_) {
         // 손상 스프라이트 1장이 전투 진입을 막지 않게 — 아이콘 폴백 유지
       }
+      final wbytes = c.walkArtBytes;
+      if (wbytes != null) {
+        try {
+          final wcodec = await ui.instantiateImageCodec(wbytes);
+          final wframe = await wcodec.getNextFrame();
+          _walkCache[c.id] = wframe.image;
+        } catch (_) {
+          // 손상 walk 1장이 전투 진입 막지 않게 — idle/아이콘 폴백
+        }
+      }
     }
   }
 
@@ -65,6 +77,10 @@ class BattleGame extends FlameGame {
       img.dispose(); // 네이티브 이미지 정리(전투 반복 시 누수 방지)
     }
     _artCache.clear();
+    for (final img in _walkCache.values) {
+      img.dispose();
+    }
+    _walkCache.clear();
     super.onRemove();
   }
 
@@ -297,15 +313,18 @@ class BattleGame extends FlameGame {
               _kSwayAmp *
               sc;
         }
-        if (art != null) {
+        final walkArt = card != null ? _walkCache[card.id] : null;
+        final poseImg = poseFor<ui.Image>(moving: moving, idle: art, walk: walkArt);
+        final showingWalk = poseImg != null && identical(poseImg, walkArt);
+        if (poseImg != null) {
           final rect = FieldSpriteGeometry.spriteRect(ground, r,
-              imgW: art.width.toDouble(),
-              imgH: art.height.toDouble(),
+              imgW: poseImg.width.toDouble(),
+              imgH: poseImg.height.toDouble(),
               bob: bob,
-              sway: sway);
-          _drawSpriteFullBody(canvas, art, rect);
+              sway: showingWalk ? 0.0 : sway); // walk 포즈=이미 걷는 자세→sway 생략
+          _drawSpriteFullBody(canvas, poseImg, rect);
         } else {
-          // 폴백 아이콘: 옛 토큰 위치(T5에서 bodyMid로 이관).
+          // 폴백 아이콘(기존 그대로)
           final icon = card?.icon ?? Icons.shield;
           _drawIcon(
               canvas,
