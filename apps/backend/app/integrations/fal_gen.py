@@ -2,6 +2,7 @@
 (fal_client는 호출 시 지연 임포트. 이미지 입력 없음 — 순수 t2i.)"""
 from __future__ import annotations
 
+import base64
 import re
 from dataclasses import dataclass
 
@@ -124,6 +125,49 @@ async def generate(canonical_key: str | None, description: str | None, *,
         arguments=_build_args(canonical_key, description, seed=seed, model=model,
                               tmpl=tmpl, guidance=guidance),
     )
+    result = await handler.get()
+    img_url = result["images"][0]["url"]
+    async with httpx.AsyncClient() as c:
+        r = await c.get(img_url)
+        r.raise_for_status()
+        return r.content
+
+
+KONTEXT_MODEL = "fal-ai/flux-kontext/dev"
+# spike 검증(2026-07-02): 3형태×3seed 정체성 보존 + 걷기 성공.
+WALK_INSTR = (
+    "Keep this creature identical — same body shape, colors, face, and style. "
+    "Change only the pose to a clear walking pose, mid-stride, legs apart. "
+    "Plain background."
+)
+
+
+def _walk_args(image_url: str, *, seed: int) -> dict:
+    """Kontext walk arg 빌더(순수·테스트 대상)."""
+    return {
+        "image_url": image_url,
+        "prompt": WALK_INSTR,
+        "num_inference_steps": 28,
+        "guidance_scale": 2.5,
+        "seed": seed,
+    }
+
+
+async def _upload_png(png: bytes) -> str:
+    """로컬 PNG → fal image_url. upload_async 우선, 실패 시 data_uri 폴백."""
+    import fal_client
+    try:
+        return await fal_client.upload_async(png, "image/png")
+    except Exception:  # noqa: BLE001
+        return "data:image/png;base64," + base64.standard_b64encode(png).decode()
+
+
+async def generate_walk(idle_png: bytes, *, seed: int = 1) -> bytes:
+    """idle 스프라이트(PNG) → Kontext walk 포즈 raw PNG. rembg는 호출측."""
+    import fal_client
+    image_url = await _upload_png(idle_png)
+    handler = await fal_client.submit_async(
+        KONTEXT_MODEL, arguments=_walk_args(image_url, seed=seed))
     result = await handler.get()
     img_url = result["images"][0]["url"]
     async with httpx.AsyncClient() as c:

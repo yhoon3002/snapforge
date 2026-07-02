@@ -1,6 +1,6 @@
 import pytest
 
-from app.integrations.fal_gen import MODELS, TEMPLATES, _build_args, _safe, build_creature_prompt
+from app.integrations.fal_gen import MODELS, TEMPLATES, WALK_INSTR, _build_args, _safe, _walk_args, build_creature_prompt
 
 
 @pytest.mark.parametrize("model", ["sdxl", "flux"])
@@ -91,3 +91,18 @@ def test_build_args_guidance_passed_through(model):
     a = _build_args("banana", "yellow banana", seed=0, model=model, tmpl="themed",
                     guidance=5.0)
     assert a["guidance_scale"] == 5.0
+
+
+def test_walk_args_kontext_params():
+    a = _walk_args("https://x/idle.png", seed=3)
+    assert a["image_url"] == "https://x/idle.png"
+    assert a["prompt"] == WALK_INSTR
+    assert a["num_inference_steps"] == 28
+    assert a["guidance_scale"] == 2.5
+    assert a["seed"] == 3
+
+
+def test_walk_instr_mentions_identity_and_walking():
+    # 정체성 보존 + 걷기 포즈 지시(spike 검증 프롬프트).
+    assert "identical" in WALK_INSTR
+    assert "walking" in WALK_INSTR
