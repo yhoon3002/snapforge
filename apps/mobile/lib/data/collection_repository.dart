@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'models/game_models.dart';
 
 /// 컬렉션(촬영 카드) 영속 저장소. 지금 Local, 미래 Server 구현으로 교체.
@@ -11,4 +13,7 @@ abstract class CollectionRepository {
 
   /// id로 삭제(메타 + 이미지 파일). 미래 삭제 UI용.
   Future<void> removeCaptured(String id);
+
+  /// 카드 1장의 walk 포즈 이미지 저장(<id>.walk.png). idle과 독립·추가.
+  Future<void> addWalk(String id, Uint8List walkBytes);
 }

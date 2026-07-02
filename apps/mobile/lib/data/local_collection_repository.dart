@@ -21,6 +21,8 @@ class LocalCollectionRepository implements CollectionRepository {
   File get _jsonFile => File('${_baseDir.path}/collection.json');
   Directory get _imagesDir => Directory('${_baseDir.path}/collection_images');
   File _imageFile(String id) => File('${_imagesDir.path}/$id.png');
+  // <id>.walk.png — _safeId가 점(.)을 금지하므로 다른 카드 <id>.png와 충돌 불가.
+  File _walkFile(String id) => File('${_imagesDir.path}/$id.walk.png');
 
   @override
   Future<List<OwnedCard>> loadCaptured() async {
@@ -46,7 +48,10 @@ class LocalCollectionRepository implements CollectionRepository {
           Uint8List? art;
           final imgf = _imageFile(id);
           if (imgf.existsSync()) art = await imgf.readAsBytes();
-          out.add(OwnedCard.fromJson(map, artBytes: art));
+          Uint8List? walk;
+          final wf = _walkFile(id);
+          if (wf.existsSync()) walk = await wf.readAsBytes();
+          out.add(OwnedCard.fromJson(map, artBytes: art, walkArtBytes: walk));
         } catch (_) {
           continue; // 개별 항목 손상 → 스킵, 나머지 계속 로드
         }
@@ -85,7 +90,21 @@ class LocalCollectionRepository implements CollectionRepository {
       _cache!.removeWhere((c) => c.id == id);
       final imgf = _imageFile(id);
       if (imgf.existsSync()) await imgf.delete();
+      final wf = _walkFile(id);
+      if (wf.existsSync()) await wf.delete();
       await _writeJson();
+    });
+  }
+
+  @override
+  Future<void> addWalk(String id, Uint8List walkBytes) {
+    return _enqueue(() async {
+      if (!_safeId.hasMatch(id)) return; // 경로우회 방어
+      _cache ??= await _readFromDisk();
+      await _imagesDir.create(recursive: true);
+      await _walkFile(id).writeAsBytes(walkBytes, flush: true);
+      final i = _cache!.indexWhere((c) => c.id == id);
+      if (i >= 0) _cache![i] = _cache![i].copyWith(walkArtBytes: walkBytes);
     });
   }
 

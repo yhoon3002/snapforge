@@ -88,6 +88,40 @@ void main() {
     expect(sentinel.existsSync(), isTrue); // 센티넬 파일 살아있어야 함
   });
 
+  test('walk round-trip: addWalk 후 load가 walkArtBytes 하이드레이트', () async {
+    final repo = LocalCollectionRepository(dir);
+    await repo.addCaptured(_card('gen-1', art: Uint8List.fromList([1])));
+    final walk = Uint8List.fromList([5, 6, 7]);
+    await repo.addWalk('gen-1', walk);
+    final loaded = await LocalCollectionRepository(dir).loadCaptured();
+    expect(loaded.single.walkArtBytes, walk);
+    expect(loaded.single.artBytes, Uint8List.fromList([1])); // idle 무변경
+  });
+
+  test('회귀: walk 없는 카드는 walkArtBytes null (idle 경로 무변경)', () async {
+    final repo = LocalCollectionRepository(dir);
+    await repo.addCaptured(_card('gen-2', art: Uint8List.fromList([2])));
+    final loaded = await LocalCollectionRepository(dir).loadCaptured();
+    expect(loaded.single.walkArtBytes, isNull);
+    expect(loaded.single.artBytes, Uint8List.fromList([2]));
+  });
+
+  test('removeCaptured가 walk 파일도 삭제', () async {
+    final repo = LocalCollectionRepository(dir);
+    await repo.addCaptured(_card('gen-3', art: Uint8List.fromList([3])));
+    await repo.addWalk('gen-3', Uint8List.fromList([8]));
+    expect(File('${dir.path}/collection_images/gen-3.walk.png').existsSync(), isTrue);
+    await repo.removeCaptured('gen-3');
+    expect(File('${dir.path}/collection_images/gen-3.walk.png').existsSync(), isFalse);
+    expect(File('${dir.path}/collection_images/gen-3.png').existsSync(), isFalse);
+  });
+
+  test('addWalk: 불량 id는 저장 스킵(경로우회 방어)', () async {
+    final repo = LocalCollectionRepository(dir);
+    await repo.addWalk('../evil', Uint8List.fromList([1]));
+    expect(Directory('${dir.path}/collection_images').existsSync(), isFalse);
+  });
+
   test('부분손상 JSON: 유효 카드 1장 + 손상 1항목 → 유효 카드만 반환', () async {
     final f = File('${dir.path}/collection.json');
     // 손상 항목: id 필드 없는 Map → fromJson의 `j['id'] as String` 에서 throw

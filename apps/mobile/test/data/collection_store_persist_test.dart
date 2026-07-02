@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapforge/data/collection_repository.dart';
@@ -12,6 +14,8 @@ class FakeThrowingRepo implements CollectionRepository {
   Future<void> addCaptured(OwnedCard card) async {}
   @override
   Future<void> removeCaptured(String id) async {}
+  @override
+  Future<void> addWalk(String id, Uint8List walkBytes) async {}
 }
 
 class FakeRepo implements CollectionRepository {
@@ -24,6 +28,8 @@ class FakeRepo implements CollectionRepository {
   Future<void> addCaptured(OwnedCard card) async => added.add(card);
   @override
   Future<void> removeCaptured(String id) async {}
+  @override
+  Future<void> addWalk(String id, Uint8List walkBytes) async {}
 }
 
 OwnedCard _cap(String id) => OwnedCard(
