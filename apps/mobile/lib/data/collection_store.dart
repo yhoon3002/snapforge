@@ -5,13 +5,25 @@ import 'collection_repository.dart';
 import 'local_collection_repository.dart';
 import 'mock/mock_data.dart';
 import 'models/game_models.dart';
+import 'walk_pose_service.dart';
 
 /// 컬렉션(소유 카드) 스토어. mock 코드 시드 + 촬영 카드(영속).
 /// 영속 백엔드는 CollectionRepository 뒤(지금 Local, 미래 Server).
 class CollectionStore extends ChangeNotifier {
-  CollectionStore({CollectionRepository? repository}) : _repo = repository;
+  CollectionStore({
+    CollectionRepository? repository,
+    WalkPoseClient? walkClient,
+    List<Duration>? pollSchedule,
+  })  : _repo = repository,
+        _walkClient = walkClient,
+        _pollSchedule = pollSchedule ??
+            const [Duration(seconds: 2), Duration(seconds: 6), Duration(seconds: 15)];
 
   CollectionRepository? _repo;
+  WalkPoseClient? _walkClient;
+  final List<Duration> _pollSchedule; // 수집 세션 내 몇 회 폴(미완료→다음 세션 init 재개)
+  // 동시 호출 dedup: id별 in-flight Future 공유(중복 호출자도 동일 완료를 기다림).
+  final Map<String, Future<void>> _walkInFlight = {};
   final List<OwnedCard> _cards = List.of(mockCollection);
   bool _initialized = false;
 
@@ -32,6 +44,9 @@ class CollectionStore extends ChangeNotifier {
       final seen = <String>{};
       _cards.retainWhere((c) => seen.add(c.id));
       notifyListeners();
+      for (final c in captured) {
+        if (c.walkArtBytes == null) ensureWalk(c); // fire-and-forget 재개
+      }
     } catch (e, st) {
       debugPrint('CollectionStore.init failed (mock-only this session): $e\n$st');
     }
@@ -41,6 +56,48 @@ class CollectionStore extends ChangeNotifier {
     _cards.insert(0, card); // 즉시 UI
     notifyListeners();
     _repo?.addCaptured(card).ignore(); // best-effort 영속 (오류 삼킴)
+    ensureWalk(card); // walk 백그라운드 생성 발사(비블로킹)
+  }
+
+  /// walk 포즈 요청 → 상한 폴링 → ready면 로컬 저장·카드 갱신·notify.
+  /// no-throw(촬영/전투 안 막음). 미완료면 조용히 종료(다음 세션 init 재개).
+  /// 동시 호출은 같은 in-flight Future를 공유(dedup: 요청 1회, 호출자 전원이 완료를 기다림).
+  Future<void> ensureWalk(OwnedCard card) {
+    if (card.canonicalKey.isEmpty || card.walkArtBytes != null) {
+      return Future.value();
+    }
+    final inFlight = _walkInFlight[card.id];
+    if (inFlight != null) return inFlight;
+    final future = _runEnsureWalk(card);
+    _walkInFlight[card.id] = future;
+    return future;
+  }
+
+  Future<void> _runEnsureWalk(OwnedCard card) async {
+    try {
+      _walkClient ??= HttpWalkPoseClient();
+      await _walkClient!.requestWalk(card.canonicalKey);
+      for (final delay in _pollSchedule) {
+        await Future<void>.delayed(delay);
+        final bytes = await _walkClient!.pollWalk(card.canonicalKey);
+        if (bytes != null) {
+          _applyWalk(card.id, bytes);
+          return;
+        }
+      }
+    } catch (_) {
+      // no-throw: 다음 세션 init에서 재개
+    } finally {
+      _walkInFlight.remove(card.id);
+    }
+  }
+
+  void _applyWalk(String id, Uint8List bytes) {
+    final i = _cards.indexWhere((c) => c.id == id);
+    if (i < 0) return;
+    _cards[i] = _cards[i].copyWith(walkArtBytes: bytes);
+    _repo?.addWalk(id, bytes).ignore();
+    notifyListeners();
   }
 }
 
