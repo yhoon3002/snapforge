@@ -47,6 +47,17 @@ async def test_delete_and_bump(session):
     assert await repo.get_by_key(session, "banana") is None
 
 
+async def test_attack_type_roundtrip_and_null_default(session):
+    vals = repo.card_to_values({**_CARD, "attackType": "ranged"}, key="k",
+                               source_b64="s", degraded=False)
+    item = await repo.upsert(session, values=vals, force=False)
+    assert item.attack_type == "ranged"
+    assert repo.item_to_card(item)["attackType"] == "ranged"
+    # 구 캐시 시뮬: attack_type NULL → item_to_card가 melee로 정규화
+    item.attack_type = None
+    assert repo.item_to_card(item)["attackType"] == "melee"
+
+
 async def test_force_preserves_capture_and_created_at(session):
     vals = repo.card_to_values(_CARD, key="banana", source_b64="s", degraded=False)
     item = await repo.upsert(session, values=vals, force=False)

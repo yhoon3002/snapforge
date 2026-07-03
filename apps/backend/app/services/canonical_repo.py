@@ -15,7 +15,7 @@ from app.models.enums import ElementType, Rarity
 _UPSERT_COLS = (
     "canonical_name", "element_type", "rarity",
     "base_attack", "base_health", "base_speed", "base_special",
-    "canonical_key", "effect_key",
+    "canonical_key", "effect_key", "attack_type",
     "sprite_base64", "source_image_base64", "category", "degraded",
 )
 
@@ -30,6 +30,7 @@ def card_to_values(card: dict, *, key: str, source_b64: Optional[str],
         "base_attack": card["attack"], "base_health": card["health"],
         "base_speed": card["speed"], "base_special": card["special"],
         "canonical_key": key, "effect_key": card.get("effect", "none"),
+        "attack_type": card.get("attackType", "melee"),
         "sprite_base64": card.get("spriteBase64"),
         "source_image_base64": source_b64, "category": card.get("category"),
         "degraded": degraded, "capture_count": 1,
@@ -45,6 +46,7 @@ def item_to_card(item: CanonicalItem) -> dict:
         "attack": item.base_attack, "health": item.base_health,
         "speed": item.base_speed, "special": item.base_special,
         "effect": item.effect_key, "rarity": item.rarity.value,
+        "attackType": item.attack_type or "melee",  # NULL(구 캐시 행) → melee
         "spriteBase64": item.sprite_base64,
     }
 

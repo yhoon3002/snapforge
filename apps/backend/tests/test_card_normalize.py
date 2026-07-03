@@ -166,3 +166,16 @@ def test_invalid_element_defaults_metal():
                         "attack": 25, "health": 25, "speed": 25, "special": 25,
                         "effect": "none"})
     assert c["element"] == "metal"
+
+
+# ---------------------------------------------------------------------------
+# attackType(병종): 통과·기본 melee·이상값 방어(스탯/예산 로직과 무관)
+# ---------------------------------------------------------------------------
+
+def test_normalize_attack_type_passthrough_and_default():
+    base = {"name": "n", "element": "metal", "attack": 25, "health": 25,
+            "speed": 25, "special": 25, "effect": "none", "rarity": "common",
+            "description": ""}
+    assert normalize_card({**base, "attackType": "ranged"})["attackType"] == "ranged"
+    assert normalize_card(base)["attackType"] == "melee"           # 누락→melee
+    assert normalize_card({**base, "attackType": "bogus"})["attackType"] == "melee"  # 이상값→melee

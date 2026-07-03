@@ -12,6 +12,7 @@ class CardPayload(BaseModel):
     special: int
     effect: str
     rarity: str
+    attackType: str = "melee"  # 전투 사거리 확장 v1(병종). 누락→melee.
     spriteBase64: Optional[str] = None  # 인식(MISS)엔 없음, hit/생성엔 있음
 
 
