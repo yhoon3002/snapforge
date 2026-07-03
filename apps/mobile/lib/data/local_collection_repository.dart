@@ -21,8 +21,10 @@ class LocalCollectionRepository implements CollectionRepository {
   File get _jsonFile => File('${_baseDir.path}/collection.json');
   Directory get _imagesDir => Directory('${_baseDir.path}/collection_images');
   File _imageFile(String id) => File('${_imagesDir.path}/$id.png');
-  // <id>.walk.png — _safeId가 점(.)을 금지하므로 다른 카드 <id>.png와 충돌 불가.
-  File _walkFile(String id) => File('${_imagesDir.path}/$id.walk.png');
+  // <id>.<kind>.png — _safeId가 점(.)을 금지하므로 다른 카드/파일과 충돌 불가.
+  File _poseFile(String id, String kind) => File('${_imagesDir.path}/$id.$kind.png');
+  // walk 위임 래퍼(경로 불변: <id>.walk.png).
+  File _walkFile(String id) => _poseFile(id, 'walk');
 
   @override
   Future<List<OwnedCard>> loadCaptured() async {
@@ -41,6 +43,8 @@ class LocalCollectionRepository implements CollectionRepository {
       }
       final metas = (root['cards'] as List);
       final out = <OwnedCard>[];
+      // kind별 포즈 하이드레이트 자리 — 지금은 walk만(OwnedCard.attackArtBytes 필드가
+      // 생기면 T5가 _poseFile(id, 'attack')로 같은 패턴 확장).
       for (final m in metas) {
         try {
           final map = m as Map<String, dynamic>;
@@ -49,7 +53,7 @@ class LocalCollectionRepository implements CollectionRepository {
           final imgf = _imageFile(id);
           if (imgf.existsSync()) art = await imgf.readAsBytes();
           Uint8List? walk;
-          final wf = _walkFile(id);
+          final wf = _poseFile(id, 'walk');
           if (wf.existsSync()) walk = await wf.readAsBytes();
           out.add(OwnedCard.fromJson(map, artBytes: art, walkArtBytes: walk));
         } catch (_) {
@@ -97,14 +101,25 @@ class LocalCollectionRepository implements CollectionRepository {
   }
 
   @override
-  Future<void> addWalk(String id, Uint8List walkBytes) {
+  Future<void> addWalk(String id, Uint8List walkBytes) =>
+      addPose('walk', id, walkBytes);
+
+  /// kind별 포즈 이미지 저장(<id>.<kind>.png). walk는 CollectionRepository.addWalk
+  /// (인터페이스, 위 위임 래퍼)로 노출됨 — 이 메서드 자체는 인터페이스 확장 없이
+  /// LocalCollectionRepository 전용 추가 API(기존 CollectionRepository 구현체,
+  /// 예: 테스트의 _FakeRepo는 addWalk만 구현하면 되고 무변경으로 유지됨).
+  /// attack 저장은 T5가 이 메서드를 kind='attack'으로 직접 호출.
+  Future<void> addPose(String kind, String id, Uint8List bytes) {
     return _enqueue(() async {
       if (!_safeId.hasMatch(id)) return; // 경로우회 방어
       _cache ??= await _readFromDisk();
       await _imagesDir.create(recursive: true);
-      await _walkFile(id).writeAsBytes(walkBytes, flush: true);
-      final i = _cache!.indexWhere((c) => c.id == id);
-      if (i >= 0) _cache![i] = _cache![i].copyWith(walkArtBytes: walkBytes);
+      await _poseFile(id, kind).writeAsBytes(bytes, flush: true);
+      if (kind == 'walk') {
+        final i = _cache!.indexWhere((c) => c.id == id);
+        if (i >= 0) _cache![i] = _cache![i].copyWith(walkArtBytes: bytes);
+      }
+      // TODO(T5): kind == 'attack' — OwnedCard.attackArtBytes 필드 추가 후 캐시 갱신 분기.
     });
   }
 

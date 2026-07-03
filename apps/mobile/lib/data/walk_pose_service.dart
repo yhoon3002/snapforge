@@ -5,14 +5,21 @@ import 'package:http/http.dart' as http;
 
 import 'card_gen_service.dart' show kBackendBaseUrl;
 
-/// 순수: 응답 → walk 상태/스프라이트 (테스트 대상, 네트워크 무관).
-String parseWalkStatus(Map<String, dynamic> j) =>
-    j['walkStatus'] as String? ?? 'none';
+/// 순수: 응답 → kind별 포즈 상태/스프라이트 (테스트 대상, 네트워크 무관).
+/// 필드명은 백엔드 wire per-pose 컨벤션(`'${kind}Status'`/`'${kind}SpriteBase64'`,
+/// 예: walk→walkStatus/walkSpriteBase64, attack→attackStatus/attackSpriteBase64).
+String parsePoseStatus(Map<String, dynamic> j, String kind) =>
+    j['${kind}Status'] as String? ?? 'none';
 
-Uint8List? parseWalkSprite(Map<String, dynamic> j) {
-  final s = j['walkSpriteBase64'];
+Uint8List? parsePoseSprite(Map<String, dynamic> j, String kind) {
+  final s = j['${kind}SpriteBase64'];
   return s is String ? base64Decode(s) : null;
 }
+
+/// walk 전용 파서(하위호환, 필드명 무변경) — parsePose*(j, 'walk')에 위임.
+String parseWalkStatus(Map<String, dynamic> j) => parsePoseStatus(j, 'walk');
+
+Uint8List? parseWalkSprite(Map<String, dynamic> j) => parsePoseSprite(j, 'walk');
 
 /// walk 포즈 생성 요청/폴링. 테스트는 fake 주입.
 abstract class WalkPoseClient {
@@ -21,31 +28,41 @@ abstract class WalkPoseClient {
 }
 
 class HttpWalkPoseClient implements WalkPoseClient {
-  @override
-  Future<String> requestWalk(String canonicalKey) async {
+  /// 일반화된 포즈 요청(kind=walk|attack…). POST body `{canonicalKey, kind}`
+  /// (백엔드 `GeneratePoseInput.kind`, 기본 "walk").
+  Future<String> requestPose(String kind, String canonicalKey) async {
     try {
       final r = await http
           .post(Uri.parse('$kBackendBaseUrl/api/v1/cards/generate-pose'),
               headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({'canonicalKey': canonicalKey}))
+              body: jsonEncode({'canonicalKey': canonicalKey, 'kind': kind}))
           .timeout(const Duration(seconds: 20));
       if (r.statusCode != 200) return 'none';
-      return parseWalkStatus(jsonDecode(r.body) as Map<String, dynamic>);
+      return parsePoseStatus(jsonDecode(r.body) as Map<String, dynamic>, kind);
     } catch (_) {
       return 'none'; // no-throw: 촬영/전투 안 막음
     }
   }
 
-  @override
-  Future<Uint8List?> pollWalk(String canonicalKey) async {
+  /// 일반화된 포즈 폴링(kind=walk|attack…). GET `?kind=`(백엔드 `get_pose` 기본 "walk").
+  Future<Uint8List?> pollPose(String kind, String canonicalKey) async {
     try {
       final r = await http
-          .get(Uri.parse('$kBackendBaseUrl/api/v1/cards/pose/$canonicalKey'))
+          .get(Uri.parse(
+              '$kBackendBaseUrl/api/v1/cards/pose/$canonicalKey?kind=$kind'))
           .timeout(const Duration(seconds: 20));
       if (r.statusCode != 200) return null;
-      return parseWalkSprite(jsonDecode(r.body) as Map<String, dynamic>);
+      return parsePoseSprite(jsonDecode(r.body) as Map<String, dynamic>, kind);
     } catch (_) {
       return null;
     }
   }
+
+  @override
+  Future<String> requestWalk(String canonicalKey) =>
+      requestPose('walk', canonicalKey);
+
+  @override
+  Future<Uint8List?> pollWalk(String canonicalKey) =>
+      pollPose('walk', canonicalKey);
 }

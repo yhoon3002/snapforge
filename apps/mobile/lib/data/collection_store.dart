@@ -22,8 +22,8 @@ class CollectionStore extends ChangeNotifier {
   CollectionRepository? _repo;
   WalkPoseClient? _walkClient;
   final List<Duration> _pollSchedule; // 수집 세션 내 몇 회 폴(미완료→다음 세션 init 재개)
-  // 동시 호출 dedup: id별 in-flight Future 공유(중복 호출자도 동일 완료를 기다림).
-  final Map<String, Future<void>> _walkInFlight = {};
+  // 동시 호출 dedup: "kind:id"별 in-flight Future 공유(중복 호출자도 동일 완료를 기다림).
+  final Map<String, Future<void>> _poseInFlight = {};
   final List<OwnedCard> _cards = List.of(mockCollection);
   bool _initialized = false;
 
@@ -45,7 +45,7 @@ class CollectionStore extends ChangeNotifier {
       _cards.retainWhere((c) => seen.add(c.id));
       notifyListeners();
       for (final c in captured) {
-        if (c.walkArtBytes == null) ensureWalk(c); // fire-and-forget 재개
+        if (c.walkArtBytes == null) ensurePose('walk', c); // fire-and-forget 재개
       }
     } catch (e, st) {
       debugPrint('CollectionStore.init failed (mock-only this session): $e\n$st');
@@ -56,47 +56,74 @@ class CollectionStore extends ChangeNotifier {
     _cards.insert(0, card); // 즉시 UI
     notifyListeners();
     _repo?.addCaptured(card).ignore(); // best-effort 영속 (오류 삼킴)
-    ensureWalk(card); // walk 백그라운드 생성 발사(비블로킹)
+    ensurePose('walk', card); // walk 백그라운드 생성 발사(비블로킹)
   }
 
   /// walk 포즈 요청 → 상한 폴링 → ready면 로컬 저장·카드 갱신·notify.
-  /// no-throw(촬영/전투 안 막음). 미완료면 조용히 종료(다음 세션 init 재개).
-  /// 동시 호출은 같은 in-flight Future를 공유(dedup: 요청 1회, 호출자 전원이 완료를 기다림).
-  Future<void> ensureWalk(OwnedCard card) {
-    if (card.canonicalKey.isEmpty || card.walkArtBytes != null) {
+  /// ensurePose('walk', card)의 위임 래퍼(기존 클라 테스트가 이 이름·시그니처를 pin).
+  Future<void> ensureWalk(OwnedCard card) => ensurePose('walk', card);
+
+  /// 일반화된 포즈 확보(kind='walk'|'attack'…). no-throw(촬영/전투 안 막음).
+  /// 미완료면 조용히 종료(다음 세션 init 재개).
+  /// 동시 호출은 같은 in-flight Future를 공유(dedup: "kind:id"당 요청 1회, 호출자 전원이 완료를 기다림).
+  Future<void> ensurePose(String kind, OwnedCard card) {
+    if (card.canonicalKey.isEmpty || _hasPose(kind, card)) {
       return Future.value();
     }
-    final inFlight = _walkInFlight[card.id];
+    final key = '$kind:${card.id}';
+    final inFlight = _poseInFlight[key];
     if (inFlight != null) return inFlight;
-    final future = _runEnsureWalk(card);
-    _walkInFlight[card.id] = future;
+    final future = _runEnsurePose(kind, card);
+    _poseInFlight[key] = future;
     return future;
   }
 
-  Future<void> _runEnsureWalk(OwnedCard card) async {
+  /// kind별로 이미 포즈 아트가 있는지(있으면 재요청 스킵). walk만 실존 필드;
+  /// TODO(T5): 'attack' — OwnedCard.attackArtBytes 필드 추가 시 분기 추가.
+  bool _hasPose(String kind, OwnedCard card) {
+    if (kind == 'walk') return card.walkArtBytes != null;
+    return false;
+  }
+
+  Future<void> _runEnsurePose(String kind, OwnedCard card) async {
     try {
-      _walkClient ??= HttpWalkPoseClient();
-      await _walkClient!.requestWalk(card.canonicalKey);
-      for (final delay in _pollSchedule) {
-        await Future<void>.delayed(delay);
-        final bytes = await _walkClient!.pollWalk(card.canonicalKey);
-        if (bytes != null) {
-          _applyWalk(card.id, bytes);
-          return;
+      if (kind == 'walk') {
+        // walk는 반드시 주입된 WalkPoseClient(_walkClient)의 requestWalk/pollWalk를
+        // 통해야 함 — collection_store_walk_test.dart의 _FakeClient는 이 두 메서드만
+        // 구현하므로, 여기서 다른 제네릭 클라이언트 메서드로 갈아타면 안 됨(게이트).
+        _walkClient ??= HttpWalkPoseClient();
+        await _walkClient!.requestWalk(card.canonicalKey);
+        for (final delay in _pollSchedule) {
+          await Future<void>.delayed(delay);
+          final bytes = await _walkClient!.pollWalk(card.canonicalKey);
+          if (bytes != null) {
+            _applyPose(kind, card.id, bytes);
+            return;
+          }
         }
+        return;
       }
+      // TODO(T5): kind == 'attack' — attack 지원 클라이언트가 필요(예:
+      // HttpWalkPoseClient.requestPose('attack', ...)/pollPose('attack', ...) 제네릭
+      // 메서드를 노출하는 별도 주입 가능한 클라이언트 타입 + 생성자 파라미터). walk 경로는
+      // 위에서처럼 _walkClient 그대로 두고, attack은 그 클라이언트를 통해 동일한 폴링
+      // 루프를 수행 + _applyPose('attack', card.id, bytes) 호출.
     } catch (_) {
       // no-throw: 다음 세션 init에서 재개
     } finally {
-      _walkInFlight.remove(card.id);
+      _poseInFlight.remove('$kind:${card.id}');
     }
   }
 
-  void _applyWalk(String id, Uint8List bytes) {
+  void _applyPose(String kind, String id, Uint8List bytes) {
     final i = _cards.indexWhere((c) => c.id == id);
     if (i < 0) return;
-    _cards[i] = _cards[i].copyWith(walkArtBytes: bytes);
-    _repo?.addWalk(id, bytes).ignore();
+    if (kind == 'walk') {
+      _cards[i] = _cards[i].copyWith(walkArtBytes: bytes);
+      _repo?.addWalk(id, bytes).ignore();
+    }
+    // TODO(T5): kind == 'attack' — OwnedCard.attackArtBytes copyWith +
+    // LocalCollectionRepository.addPose('attack', id, bytes) 저장.
     notifyListeners();
   }
 }
