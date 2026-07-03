@@ -6,6 +6,7 @@ from datetime import timedelta
 import pytest
 from fastapi import BackgroundTasks
 
+from app.integrations import fal_gen
 from app.models.canonical_item import utcnow
 from app.services import canonical_repo as repo
 from app.services import pose_pipeline
@@ -133,3 +134,77 @@ async def test_request_walk_fresh_pending_no_rekick(session, monkeypatch):
     status = await pose_pipeline.request_walk(session, item, bg, utcnow())
     assert status == "pending"
     assert len(bg.tasks) == 0
+
+
+# --- attack 포즈(fast-follow, T3) --------------------------------------------
+
+
+async def _seed_attack(session, attack_type: str):
+    """banana를 idle 포함으로 시딩 후 attack_type을 병종으로 갱신."""
+    item = await _seed(session, idle=base64.standard_b64encode(b"idle").decode())
+    item.attack_type = attack_type
+    session.add(item)
+    await session.commit()
+    return await repo.get_by_key(session, "banana")
+
+
+async def test_pose_instr_attack_melee_wording():
+    """_pose_instr(직접 단위 테스트) — melee는 정체성 보존 + 근접 돌진 문구."""
+    instr = fal_gen._pose_instr("attack", "melee")
+    assert "identical" in instr
+    assert "melee" in instr and "lunging" in instr
+
+
+async def test_pose_instr_attack_ranged_wording():
+    """_pose_instr(직접 단위 테스트) — ranged는 정체성 보존 + 원거리 발사 문구."""
+    instr = fal_gen._pose_instr("attack", "ranged")
+    assert "identical" in instr
+    assert "ranged" in instr and "firing" in instr
+
+
+async def test_attack_pose_melee_prompt_and_cache(session, monkeypatch):
+    """_do_pose_generation(kind="attack")가 generate_pose에 kind·attack_type을
+    그대로 전달하고, 결과를 attack_status="ready"로 캐시하는지."""
+    item = await _seed_attack(session, "melee")
+    captured = {}
+
+    async def fake_gen(kind, idle, attack_type=None, *, seed=1):
+        captured["kind"] = kind
+        captured["at"] = attack_type
+        return b"raw"
+
+    async def fake_rembg(b):
+        return b
+
+    monkeypatch.setattr(pose_pipeline.fal_gen, "generate_pose", fake_gen)
+    monkeypatch.setattr(pose_pipeline.fal_bg, "remove_background", fake_rembg)
+    monkeypatch.setattr(pose_pipeline, "keep_largest_in_sprite", lambda b: b)
+
+    await pose_pipeline._do_pose_generation(session, item, "attack")
+
+    assert captured["kind"] == "attack" and captured["at"] == "melee"
+    got = await repo.get_by_key(session, "banana")
+    assert got.attack_status == "ready"
+
+
+async def test_attack_pose_ranged_prompt_and_cache(session, monkeypatch):
+    item = await _seed_attack(session, "ranged")
+    captured = {}
+
+    async def fake_gen(kind, idle, attack_type=None, *, seed=1):
+        captured["kind"] = kind
+        captured["at"] = attack_type
+        return b"raw"
+
+    async def fake_rembg(b):
+        return b
+
+    monkeypatch.setattr(pose_pipeline.fal_gen, "generate_pose", fake_gen)
+    monkeypatch.setattr(pose_pipeline.fal_bg, "remove_background", fake_rembg)
+    monkeypatch.setattr(pose_pipeline, "keep_largest_in_sprite", lambda b: b)
+
+    await pose_pipeline._do_pose_generation(session, item, "attack")
+
+    assert captured["kind"] == "attack" and captured["at"] == "ranged"
+    got = await repo.get_by_key(session, "banana")
+    assert got.attack_status == "ready"

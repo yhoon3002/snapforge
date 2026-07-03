@@ -52,3 +52,12 @@ class WalkStatusResponse(BaseModel):
 class PosePayload(BaseModel):
     walkStatus: str
     walkSpriteBase64: Optional[str] = None
+
+
+class AttackStatusResponse(BaseModel):
+    attackStatus: str
+
+
+class AttackPosePayload(BaseModel):
+    attackStatus: str
+    attackSpriteBase64: Optional[str] = None

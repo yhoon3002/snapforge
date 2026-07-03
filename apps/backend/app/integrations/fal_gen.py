@@ -141,12 +141,27 @@ WALK_INSTR = (
     "Plain background."
 )
 
+# attack 포즈(fast-follow, T3): 병종(attack_type)별 프롬프트. WALK_INSTR과 같은
+# "정체성 보존 preamble + 포즈 지시" 구조 — Kontext 정체성 보존 검증(spike)과 동일 계열.
+ATTACK_MELEE_INSTR = (
+    "Keep this creature identical — same body shape, colors, face, and style, "
+    "same creature identity. Change only the pose: mid-attack, lunging forward with "
+    "a melee strike, aggressive pose. Plain background."
+)
+ATTACK_RANGED_INSTR = (
+    "Keep this creature identical — same body shape, colors, face, and style, "
+    "same creature identity. Change only the pose: mid-attack, firing/projecting a "
+    "ranged attack forward, aiming pose. Plain background."
+)
+
 
 def _pose_instr(kind: str, attack_type: str | None = None) -> str:
-    """kind(+attack_type) → Kontext 지시 프롬프트. walk만 구현, attack은 T3에서."""
+    """kind(+attack_type) → Kontext 지시 프롬프트. walk·attack(병종별) 구현."""
     if kind == "walk":
         return WALK_INSTR
-    raise ValueError(f"unknown pose kind {kind}")  # attack은 T3에서
+    if kind == "attack":
+        return ATTACK_RANGED_INSTR if attack_type == "ranged" else ATTACK_MELEE_INSTR
+    raise ValueError(f"unknown pose kind {kind}")
 
 
 def _pose_args(image_url: str, instr: str, *, seed: int) -> dict:

@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
 from app.models.canonical_item import utcnow
-from app.schemas.card import (CardPayload, GeneratePoseInput, PosePayload,
+from app.schemas.card import (AttackPosePayload, AttackStatusResponse,
+                              CardPayload, GeneratePoseInput, PosePayload,
                               RecognitionInput, RecognizeResponse,
                               WalkStatusResponse)
 from app.services import canonical_repo as repo
@@ -74,23 +75,25 @@ async def generate_art_endpoint(response: Response, photo: UploadFile = File(...
     return CardPayload(**out["card"])
 
 
-@router.post("/generate-pose", response_model=WalkStatusResponse)
+@router.post("/generate-pose")
 async def generate_pose(body: GeneratePoseInput, background: BackgroundTasks,
                         session: AsyncSession = Depends(get_session)):
     item = await repo.get_by_key(session, body.canonicalKey)
     if item is None:
         raise HTTPException(status_code=404, detail="canonical_item 없음")
     # kind="walk"(기본)는 walk 전용 위임 래퍼를 그대로 호출 — 기존 monkeypatch 지점
-    # (pose_pipeline.request_walk) 무변경 유지. 다른 kind(attack 등)는 generic 경유.
+    # (pose_pipeline.request_walk) 무변경 유지, 응답도 WalkStatusResponse 그대로.
+    # kind="attack"은 wire per-pose(attackStatus)로 응답 — 응답 shape는 response_model을
+    # 고정하지 않고(kind별 필드명이 달라 Union보다 단순) per-kind 스키마 인스턴스를 직접 반환.
     if body.kind == "walk":
         status = await pose_pipeline.request_walk(session, item, background, utcnow())
-    else:
-        status = await pose_pipeline.request_pose(session, item, body.kind, background,
-                                                   utcnow())
-    return WalkStatusResponse(walkStatus=status)
+        return WalkStatusResponse(walkStatus=status)
+    status = await pose_pipeline.request_pose(session, item, body.kind, background,
+                                              utcnow())
+    return AttackStatusResponse(attackStatus=status)
 
 
-@router.get("/pose/{key}", response_model=PosePayload)
+@router.get("/pose/{key}")
 async def get_pose(key: str, kind: str = "walk",
                    session: AsyncSession = Depends(get_session)):
     item = await repo.get_by_key(session, key)
@@ -100,12 +103,10 @@ async def get_pose(key: str, kind: str = "walk",
         status = item.walk_status or "none"
         sprite = item.walk_sprite_base64 if status == "ready" else None
         return PosePayload(walkStatus=status, walkSpriteBase64=sprite)
-    # 다른 kind(attack 등): 응답 스키마는 wire per-pose로 fast-follow에서 확장(T3).
-    # 지금은 컬럼만 generic 매핑으로 읽어 동일한 PosePayload 모양으로 내려준다.
-    status_c, sprite_c, _ = repo._POSE_COLUMNS[kind]
-    status = getattr(item, status_c, None) or "none"
-    sprite = getattr(item, sprite_c, None) if status == "ready" else None
-    return PosePayload(walkStatus=status, walkSpriteBase64=sprite)
+    # kind="attack": wire per-pose(attackStatus/attackSpriteBase64), walk_status 동형.
+    status = item.attack_status or "none"
+    sprite = item.attack_sprite_base64 if status == "ready" else None
+    return AttackPosePayload(attackStatus=status, attackSpriteBase64=sprite)
 
 
 @router.delete("/canonical/{key}", status_code=204)
