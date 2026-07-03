@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../../data/models/attack_type.dart';
 import '../../../data/models/card_element.dart';
 import 'battle_config.dart';
 import 'battle_field.dart';
@@ -17,6 +18,7 @@ class Entity {
   final bool isStructure;
   final bool isKing;
   final EffectId effect;
+  final AttackType attackType; // 병종(사거리 확장 v1). 읽기전용, range 파생에만 사용.
 
   // 전투 파생값(불변)
   final double maxHp;
@@ -43,6 +45,7 @@ class Entity {
     required this.isStructure,
     required this.isKing,
     required this.effect,
+    required this.attackType,
     required this.maxHp,
     required this.attackDamage,
     required this.range,
@@ -76,9 +79,12 @@ class Entity {
       isStructure: false,
       isKing: false,
       effect: spec.effect,
+      attackType: spec.attackType,
       maxHp: spec.health.toDouble(),
       attackDamage: spec.attack.toDouble(),
-      range: BattleConfig.unitAttackRange,
+      range: spec.attackType == AttackType.ranged
+          ? BattleConfig.rangedAttackRange
+          : BattleConfig.unitAttackRange,
       attackIntervalTicks: interval,
       moveSpeedPerTick:
           (BattleConfig.moveBase + BattleConfig.moveK * spec.speed) /
@@ -100,6 +106,7 @@ class Entity {
       isStructure: true,
       isKing: spec.isKing,
       effect: EffectId.none,
+      attackType: AttackType.melee, // 구조물 range 경로 무변경(참고용 기본값)
       maxHp: spec.hp,
       attackDamage: spec.attack,
       range: spec.range,

@@ -1,3 +1,4 @@
+import '../../../data/models/attack_type.dart';
 import '../../../data/models/card_element.dart';
 import '../../../data/models/effect_id.dart';
 import 'battle_config.dart';
@@ -34,6 +35,7 @@ class EntitySnapshot {
   final int attackCooldownTicks; // VFX: 발사 검출(쿨다운 점프=발사)
   final double shieldHp; // 효과: 흡수 실드(렌더 버블)
   final EffectId effect; // 효과: 종류(렌더 explode 버스트·aura 글로우)
+  final AttackType attackType; // 병종(사거리 확장 v1, 읽기전용)
   const EntitySnapshot({
     required this.id,
     required this.cardId,
@@ -50,6 +52,7 @@ class EntitySnapshot {
     this.attackCooldownTicks = 0,
     this.shieldHp = 0,
     this.effect = EffectId.none,
+    this.attackType = AttackType.melee,
   });
 }
 

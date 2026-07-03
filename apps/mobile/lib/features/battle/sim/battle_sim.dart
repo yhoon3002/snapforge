@@ -235,6 +235,7 @@ class BattleSim {
               attackCooldownTicks: e.attackCooldownTicks,
               shieldHp: e.shieldHp,
               effect: e.effect,
+              attackType: e.attackType,
             )
         ],
         meEnergy: _meEnergy,

@@ -12,6 +12,7 @@ UnitSpec toUnitSpec(OwnedCard c) => UnitSpec(
       special: c.special,
       cost: c.deckCost,
       effect: c.effect,
+      attackType: c.attackType,
     );
 
 DeckSpec toDeckSpec(List<OwnedCard> cards) =>

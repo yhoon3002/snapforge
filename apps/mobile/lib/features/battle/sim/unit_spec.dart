@@ -1,3 +1,4 @@
+import '../../../data/models/attack_type.dart';
 import '../../../data/models/card_element.dart';
 import '../../../data/models/effect_id.dart';
 
@@ -13,6 +14,7 @@ class UnitSpec {
   final int special;
   final int cost; // 배치 에너지 비용 = deckCost(1–9)
   final EffectId effect;
+  final AttackType attackType; // 병종(사거리 확장 v1). 기본 melee.
   const UnitSpec({
     required this.cardId,
     required this.element,
@@ -22,6 +24,7 @@ class UnitSpec {
     required this.special,
     required this.cost,
     this.effect = EffectId.none,
+    this.attackType = AttackType.melee,
   });
 }
 

@@ -26,6 +26,7 @@ class BattleConfig {
   static const double atkBaseSeconds = 1.2;
   static const double atkSpeedK = 40;
   static const double unitAttackRange = 22;
+  static const double rangedAttackRange = 55; // 병종(사거리 확장 v1) — ranged 전용
   static const double aggroRadius = 80; // 교전 시작 거리(>= unitAttackRange)
 
   // 타워(스탯 100예산과 별개)
