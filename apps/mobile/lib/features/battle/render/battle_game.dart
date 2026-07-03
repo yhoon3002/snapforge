@@ -23,6 +23,8 @@ const double _kSwayOmega = 8.0; // sway 각속도
 const double _kSwayAmp = 2.5; // sway 가로 진폭(4.0→2.5: 도는 느낌 완화, 약간은 유지=토큰보다 나음)
 const double _kSwayPhase = 1.5708; // bob↔sway 위상차(π/2)
 const double _kMoveEps = 0.05; // 이동 판정 임계(틱당 논리 변위)
+const double _kWalkFrameInterval =
+    0.18; // 2프레임 워크사이클 idle↔walk 교대 간격(초). 핫리로드 튜닝(0.12~0.25 권장)
 
 /// 2.5D 전투 렌더. 사다리꼴 퍼스펙티브 보드 + 그림자 깔린 아이콘 빌보드 +
 /// y 깊이 정렬. lunge/flash 유지. sim·BattleState 무변경(읽기 전용).
@@ -305,23 +307,32 @@ class BattleGame extends FlameGame {
                     (cur.y - prv.y) * (cur.y - prv.y)) >
                 _kMoveEps * _kMoveEps;
         final phase = e.id * _kPhaseStep; // 군무 방지(모든 오실레이터 공유)
+        final walkArt = card != null ? _walkCache[card.id] : null;
+        // 2프레임 워크사이클(C 후속): 이동 중 idle↔walk 교대 = 다리 교대 효과(추가 생성 0).
+        // walk 있으면 프레임 교대가 모션을 담당 → 의사워크 bob/sway 최소화(idle bob만).
+        // walk 없는 유닛은 기존 field-B 의사워크(bob+sway) 폴백 유지 → 회귀 0.
+        final twoFrameWalk = moving && walkArt != null;
+        final onWalkFrame = walkFrameOn(
+            moving: moving,
+            hasWalk: walkArt != null,
+            elapsed: _elapsed,
+            interval: _kWalkFrameInterval,
+            phaseOffset: e.id * 0.5); // 유닛별 오프셋(군무 방지)
         var bob = math.sin(_elapsed * _kIdleOmega + phase) * _kIdleAmp * sc;
         var sway = 0.0;
-        if (moving) {
+        if (moving && !twoFrameWalk) {
           bob += math.sin(_elapsed * _kWalkOmega + phase) * _kWalkAmp * sc;
           sway = math.sin(_elapsed * _kSwayOmega + phase + _kSwayPhase) *
               _kSwayAmp *
               sc;
         }
-        final walkArt = card != null ? _walkCache[card.id] : null;
-        final poseImg = poseFor<ui.Image>(moving: moving, idle: art, walk: walkArt);
-        final showingWalk = poseImg != null && identical(poseImg, walkArt);
+        final poseImg = onWalkFrame ? walkArt : (art ?? walkArt);
         if (poseImg != null) {
           final rect = FieldSpriteGeometry.spriteRect(ground, r,
               imgW: poseImg.width.toDouble(),
               imgH: poseImg.height.toDouble(),
               bob: bob,
-              sway: showingWalk ? 0.0 : sway); // walk 포즈=이미 걷는 자세→sway 생략
+              sway: sway);
           _drawSpriteFullBody(canvas, poseImg, rect);
         } else {
           // 폴백 아이콘(기존 그대로)
