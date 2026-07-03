@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'attack_type.dart';
 import 'card_element.dart';
 import 'effect_id.dart';
+export 'attack_type.dart';
 export 'card_element.dart';
 export 'effect_id.dart';
 
@@ -156,6 +158,7 @@ class OwnedCard {
   final Uint8List? artBytes; // 생성 스프라이트(null→icon 폴백)
   final Uint8List? walkArtBytes; // 걷기 포즈(C, null→idle+bob/sway 폴백)
   final String canonicalKey; // 서버 canonical_item 슬러그(미래 dedup/서버스왑 키; 지금 dedup 미구현)
+  final AttackType attackType; // 병종(사거리 확장 v1). 기본 melee — 가산 축.
   const OwnedCard({
     required this.id,
     required this.name,
@@ -173,18 +176,20 @@ class OwnedCard {
     this.artBytes,
     this.walkArtBytes,
     this.canonicalKey = '',
+    this.attackType = AttackType.melee,
   });
 
   /// 스탯 파생 덱 코스트(1–9). rarity는 코스메틱 전용.
   int get deckCost => costFromStats(attack, health, speed, special, effect);
 
   /// walk 포즈 세팅용(set-only; walk는 지우지 않음). 나머지 필드 보존.
-  OwnedCard copyWith({Uint8List? walkArtBytes}) => OwnedCard(
+  OwnedCard copyWith({Uint8List? walkArtBytes, AttackType? attackType}) => OwnedCard(
         id: id, name: name, element: element, rarity: rarity, icon: icon,
         level: level, attack: attack, health: health, speed: speed,
         special: special, effectName: effectName, effectDesc: effectDesc,
         effect: effect, artBytes: artBytes, canonicalKey: canonicalKey,
         walkArtBytes: walkArtBytes ?? this.walkArtBytes,
+        attackType: attackType ?? this.attackType,
       );
 
   /// 영속화용 메타(artBytes·icon 제외 — 이미지는 별도 파일, icon은 고정 폴백).
@@ -202,6 +207,7 @@ class OwnedCard {
         'effectDesc': effectDesc,
         'effect': effect.name,
         'canonicalKey': canonicalKey,
+        'attackType': attackType.name,
       };
 
   /// 메타 + (선택)이미지 바이트 → OwnedCard. enum은 이름 매칭(unknown→기본값).
@@ -221,6 +227,7 @@ class OwnedCard {
         effectDesc: j['effectDesc'] as String? ?? '',
         effect: _enumByName(EffectId.values, j['effect'], EffectId.none),
         canonicalKey: j['canonicalKey'] as String? ?? '',
+        attackType: _enumByName(AttackType.values, j['attackType'], AttackType.melee),
         artBytes: artBytes,
         walkArtBytes: walkArtBytes,
       );

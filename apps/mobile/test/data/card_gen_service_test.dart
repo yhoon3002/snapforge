@@ -20,6 +20,17 @@ void main() {
     expect(c.attack, 40);
     expect(c.artBytes, isNotNull);
     expect(utf8.decode(c.artBytes!), 'hello'); // base64 디코드
+    expect(c.attackType, AttackType.melee); // 응답에 attackType 키 없음→기본 melee
+  });
+
+  test('응답 JSON attackType 파싱: ranged', () {
+    final json = jsonDecode('''
+      {"name":"활","element":"organic",
+       "attack":40,"health":30,"speed":20,"special":10,
+       "effect":"none","rarity":"rare","attackType":"ranged"}''')
+        as Map<String, dynamic>;
+    final c = ownedCardFromResponse(json, id: 'gen-8');
+    expect(c.attackType, AttackType.ranged);
   });
 
   test('recognize 응답 파싱: hit + card', () {
@@ -58,6 +69,17 @@ void main() {
         as Map<String, dynamic>);
     expect(r.description, 'yellow banana');
     expect(r.raw['description'], 'yellow banana'); // generate-art 핸드오프
+  });
+
+  test('recognize 파싱: card의 attackType이 raw에 실려 generate-art로 왕복(스프레드 핸드오프)', () {
+    final r = parseRecognize(jsonDecode('''
+      {"status":"miss","canonicalKey":"banana","description":"yellow banana",
+       "card":{"name":"바나나","element":"organic","attack":40,"health":30,
+       "speed":20,"special":10,"effect":"explode","rarity":"epic",
+       "attackType":"ranged"}}''')
+        as Map<String, dynamic>);
+    expect(r.card!.attackType, AttackType.ranged); // recognize 응답 자체도 파싱됨
+    expect(r.raw['attackType'], 'ranged'); // {...card} 스프레드가 그대로 전파
   });
 
   test('generate-art 카드 빌드: 인식 canonicalKey 전파(MISS도 walk 가능)', () {

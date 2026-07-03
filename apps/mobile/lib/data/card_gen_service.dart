@@ -33,6 +33,10 @@ const _rarityByName = {
   'epic': CardRarity.epic,
   'legendary': CardRarity.legendary,
 };
+const _attackTypeByName = {
+  'melee': AttackType.melee,
+  'ranged': AttackType.ranged,
+};
 const _effectLabel = {
   EffectId.explode: ('폭발', '파괴 시 주변 적에게 폭발 피해'),
   EffectId.healAura: ('회복 오라', '주변 아군 지속 회복'),
@@ -65,6 +69,7 @@ OwnedCard ownedCardFromResponse(Map<String, dynamic> j,
     effect: effect,
     artBytes: sprite is String ? base64Decode(sprite) : null,
     canonicalKey: canonicalKey,
+    attackType: _attackTypeByName[j['attackType']] ?? AttackType.melee,
   );
 }
 
