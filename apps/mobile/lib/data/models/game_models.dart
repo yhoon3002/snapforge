@@ -29,6 +29,33 @@ Color colorForElement(CardElement e) {
   }
 }
 
+String labelForAttackType(AttackType t) {
+  switch (t) {
+    case AttackType.melee:
+      return '근접';
+    case AttackType.ranged:
+      return '원거리';
+  }
+}
+
+IconData iconForAttackType(AttackType t) {
+  switch (t) {
+    case AttackType.melee:
+      return Icons.sports_martial_arts;
+    case AttackType.ranged:
+      return Icons.gps_fixed;
+  }
+}
+
+Color colorForAttackType(AttackType t) {
+  switch (t) {
+    case AttackType.melee:
+      return const Color(0xFFE0733A); // 주황(terracotta) — 원소색과 구분
+    case AttackType.ranged:
+      return const Color(0xFF2BB3A3); // 청록
+  }
+}
+
 class CardSummary {
   final String name;
   final CardElement element;

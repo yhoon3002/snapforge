@@ -30,12 +30,18 @@ class CardDetailScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       RarityPill(
                           text: labelForElement(card.element),
                           color: colorForElement(card.element)),
+                      AttackTypePill(
+                          icon: iconForAttackType(card.attackType),
+                          text: labelForAttackType(card.attackType),
+                          color: colorForAttackType(card.attackType)),
                       RarityPill(
                           text:
                               '${labelForRarity(card.rarity)} · Lv.${card.level}',

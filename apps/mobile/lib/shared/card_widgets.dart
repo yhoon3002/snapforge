@@ -69,6 +69,61 @@ class RarityPill extends StatelessWidget {
   }
 }
 
+/// 병종(근접/원거리)을 아이콘+텍스트로 표시하는 필. RarityPill과 동일 스타일.
+class AttackTypePill extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color color;
+  const AttackTypePill(
+      {super.key, required this.icon, required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 4),
+          Text(text,
+              style: TextStyle(
+                  color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 병종 아이콘만 표시하는 작은 코너 배지(카드 타일용). 어두운 원형 배경으로 아트 위 가독성 확보.
+class AttackTypeBadge extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final double size;
+  const AttackTypeBadge(
+      {super.key, required this.icon, required this.color, this.size = 20});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        shape: BoxShape.circle,
+        border: Border.all(color: color.withValues(alpha: 0.6)),
+      ),
+      child: Icon(icon, size: size * 0.65, color: color),
+    );
+  }
+}
+
 /// 덱 코스트를 표시하는 작은 원형 배지.
 class CostBadge extends StatelessWidget {
   final int cost;

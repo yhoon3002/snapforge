@@ -201,6 +201,15 @@ class _FilledSlot extends StatelessWidget {
             right: 2,
             child: CostBadge(cost: card.deckCost, size: 18),
           ),
+          Positioned(
+            top: 2,
+            left: 2,
+            child: AttackTypeBadge(
+              icon: iconForAttackType(card.attackType),
+              color: colorForAttackType(card.attackType),
+              size: 16,
+            ),
+          ),
         ],
       ),
     );
@@ -253,14 +262,28 @@ class _PickerCard extends StatelessWidget {
               child: Column(
                 children: [
                   Expanded(
-                    child: Center(
-                      child: card.artBytes != null
-                          ? Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Image.memory(card.artBytes!,
-                                  fit: BoxFit.contain))
-                          : Icon(card.icon,
-                              size: 40, color: colorForElement(card.element)),
+                    child: Stack(
+                      children: [
+                        Center(
+                          child: card.artBytes != null
+                              ? Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Image.memory(card.artBytes!,
+                                      fit: BoxFit.contain))
+                              : Icon(card.icon,
+                                  size: 40,
+                                  color: colorForElement(card.element)),
+                        ),
+                        Positioned(
+                          bottom: 4,
+                          left: 4,
+                          child: AttackTypeBadge(
+                            icon: iconForAttackType(card.attackType),
+                            color: colorForAttackType(card.attackType),
+                            size: 18,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   Padding(

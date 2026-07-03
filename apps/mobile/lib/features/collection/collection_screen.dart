@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/collection_store.dart';
 import '../../data/models/game_models.dart';
+import '../../shared/card_widgets.dart';
 import 'card_detail_screen.dart';
 
 class CollectionScreen extends StatelessWidget {
@@ -59,49 +60,63 @@ class _CollectionCard extends StatelessWidget {
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => CardDetailScreen(card: card)),
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border:
-              Border.all(color: rarityColor.withValues(alpha: 0.6), width: 1.5),
-        ),
-        child: Column(
-          children: [
-            Expanded(
-              child: Center(
-                child: card.artBytes != null
-                    ? Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Image.memory(card.artBytes!, fit: BoxFit.contain))
-                    : Icon(card.icon,
-                        size: 40, color: colorForElement(card.element)),
-              ),
+      child: Stack(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: rarityColor.withValues(alpha: 0.6), width: 1.5),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(card.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600)),
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: card.artBytes != null
+                        ? Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Image.memory(card.artBytes!,
+                                fit: BoxFit.contain))
+                        : Icon(card.icon,
+                            size: 40, color: colorForElement(card.element)),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(card.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600)),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                      color: rarityColor.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(8)),
+                  child: Text('Lv.${card.level}',
+                      style: TextStyle(
+                          color: rarityColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                  color: rarityColor.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(8)),
-              child: Text('Lv.${card.level}',
-                  style: TextStyle(
-                      color: rarityColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600)),
+          ),
+          Positioned(
+            top: 6,
+            left: 6,
+            child: AttackTypeBadge(
+              icon: iconForAttackType(card.attackType),
+              color: colorForAttackType(card.attackType),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
