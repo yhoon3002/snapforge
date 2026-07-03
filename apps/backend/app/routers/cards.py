@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Optional, Union
 
 from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form,
                      HTTPException, Response, UploadFile)
@@ -75,7 +75,8 @@ async def generate_art_endpoint(response: Response, photo: UploadFile = File(...
     return CardPayload(**out["card"])
 
 
-@router.post("/generate-pose")
+@router.post("/generate-pose",
+            response_model=Union[WalkStatusResponse, AttackStatusResponse])
 async def generate_pose(body: GeneratePoseInput, background: BackgroundTasks,
                         session: AsyncSession = Depends(get_session)):
     item = await repo.get_by_key(session, body.canonicalKey)
@@ -83,8 +84,8 @@ async def generate_pose(body: GeneratePoseInput, background: BackgroundTasks,
         raise HTTPException(status_code=404, detail="canonical_item 없음")
     # kind="walk"(기본)는 walk 전용 위임 래퍼를 그대로 호출 — 기존 monkeypatch 지점
     # (pose_pipeline.request_walk) 무변경 유지, 응답도 WalkStatusResponse 그대로.
-    # kind="attack"은 wire per-pose(attackStatus)로 응답 — 응답 shape는 response_model을
-    # 고정하지 않고(kind별 필드명이 달라 Union보다 단순) per-kind 스키마 인스턴스를 직접 반환.
+    # kind="attack"은 wire per-pose(attackStatus)로 응답 — kind별 필드명이 달라
+    # response_model=Union[...]으로 OpenAPI에는 anyOf로 노출(코드젠 클라 대비).
     if body.kind == "walk":
         status = await pose_pipeline.request_walk(session, item, background, utcnow())
         return WalkStatusResponse(walkStatus=status)
@@ -93,7 +94,8 @@ async def generate_pose(body: GeneratePoseInput, background: BackgroundTasks,
     return AttackStatusResponse(attackStatus=status)
 
 
-@router.get("/pose/{key}")
+@router.get("/pose/{key}",
+           response_model=Union[PosePayload, AttackPosePayload])
 async def get_pose(key: str, kind: str = "walk",
                    session: AsyncSession = Depends(get_session)):
     item = await repo.get_by_key(session, key)
