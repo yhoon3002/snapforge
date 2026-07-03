@@ -71,6 +71,12 @@ class CanonicalItem(SQLModel, table=True):
     # 전투 사거리 확장 v1(병종). 평문 str·nullable, walk_status 동형. None ≡ ATTACK_MELEE.
     attack_type: Optional[str] = Field(default=None, nullable=True)  # None ≡ melee
 
+    # 멀티포즈 attack(fast-follow): walk와 대칭. 전부 nullable(기존 행 안전·drift 클린).
+    # attack_status None ≡ 준비전(walk_status 동형).
+    attack_sprite_base64: Optional[str] = Field(default=None)
+    attack_status: Optional[str] = Field(default=None, nullable=True)  # None ≡ 준비전
+    attack_requested_at: Optional[datetime] = Field(default=None, nullable=True)
+
     # 관계
     effect: Optional["Effect"] = Relationship(back_populates="items")
     discoverer: Optional["User"] = Relationship(back_populates="discovered_items")
@@ -86,3 +92,7 @@ WALK_FAILED = "failed"
 # attack_type 값(평문 str; None ≡ ATTACK_MELEE). 전투 사거리 확장 v1(병종).
 ATTACK_MELEE = "melee"
 ATTACK_RANGED = "ranged"
+
+# 포즈 종류 상수(멀티포즈 walk/attack 공유 식별자). pose_pipeline 등에서 참조.
+POSE_WALK = "walk"
+POSE_ATTACK = "attack"
