@@ -121,7 +121,7 @@ class BattleGame extends FlameGame {
         final atk = snap[ev.attackerId] ?? prevSnap[ev.attackerId];
         if (atk == null) continue;
         final tgt = snap[ev.targetId] ?? prevSnap[ev.targetId];
-        if (atk.isStructure) {
+        if (firesProjectile(atk)) {
           if (tgt != null) {
             _projectiles.add(_Projectile(atk.pos.x, atk.pos.y, tgt.pos.x,
                 tgt.pos.y, colorForElement(atk.element)));
