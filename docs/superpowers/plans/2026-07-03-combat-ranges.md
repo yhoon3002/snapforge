@@ -33,7 +33,6 @@
 ## Task 1: canonical_item attack_type 컬럼 + Alembic 마이그 (세 번째 실전) ⭐
 
 **Files:**
-- Modify: `apps/backend/app/models/enums.py` — `AttackType` enum
 - Modify: `apps/backend/app/models/canonical_item.py` — `attack_type` 컬럼 + `ATTACK_MELEE/ATTACK_RANGED` 상수
 - Create: `apps/backend/alembic/versions/<hash>_add_attack_type_column.py` — autogenerate
 - Test: `apps/backend/tests/test_migrations.py` (기존 drift/enum-label 가드가 커버 — 신규 컬럼 반영 확인)
@@ -42,19 +41,12 @@
 - Produces: `canonical_item.attack_type: Optional[str]`(nullable, NULL≡melee); 상수 `ATTACK_MELEE="melee"`, `ATTACK_RANGED="ranged"`.
 
 > ⭐ 검증: autogenerate가 **attack_type 컬럼만** 잡나(Vector/enum/타테이블 노이즈 0), 수동수정 최소(SQLModel import 줄), nullable로 함정 회피, drift·enum-label 가드 그린.
+> **참고(YAGNI):** Python `AttackType` enum은 만들지 않는다 — 컬럼이 평문 str이고 backend(card_normalize/claude_card/CardPayload)는 전부 문자열로 다룬다(walk_status 선례: enum 없이 WALK_* 상수). 진짜 enum은 Dart 측(T3)에만.
 
-- [ ] **Step 1: AttackType enum 추가** — `app/models/enums.py`에 (파일 하단, 기존 `ElementType`/`Rarity` 패턴):
-
-```python
-class AttackType(str, Enum):
-    melee = "melee"
-    ranged = "ranged"
-```
-
-- [ ] **Step 2: canonical_item 컬럼 + 상수** — `app/models/canonical_item.py`. walk 상수 근처에 상수 추가하고, walk 컬럼 근처에 컬럼 추가(**평문 str·nullable**, walk_status 동형):
+- [ ] **Step 1: canonical_item 컬럼 + 상수** — `app/models/canonical_item.py`. walk 상수(WALK_*) 근처에 상수 추가하고, walk 컬럼 근처에 컬럼 추가(**평문 str·nullable**, walk_status 동형):
 
 ```python
-# (walk 상수 근처 모듈스코프)
+# (WALK_* 상수 근처 모듈스코프)
 ATTACK_MELEE = "melee"
 ATTACK_RANGED = "ranged"
 ```
@@ -63,27 +55,27 @@ ATTACK_RANGED = "ranged"
     attack_type: Optional[str] = Field(default=None, nullable=True)  # None ≡ melee
 ```
 
-- [ ] **Step 3: autogenerate 마이그레이션 생성**
+- [ ] **Step 2: autogenerate 마이그레이션 생성**
 
 Run: `cd apps/backend && alembic revision --autogenerate -m "add attack_type column"`
 Expected: `alembic/versions/<hash>_add_attack_type_column.py` 생성. down_revision=`8eb830d3caad`.
 
-- [ ] **Step 4: 생성물 리뷰 (수동)** — 생성된 마이그 파일 열어 확인:
+- [ ] **Step 3: 생성물 리뷰 (수동)** — 생성된 마이그 파일 열어 확인:
   - `op.add_column('canonical_item', sa.Column('attack_type', ... nullable=True))` **한 줄만**(다른 컬럼·enum·Vector·타테이블 변경 없음).
   - `import sqlmodel` 필요하면 상단 추가(baseline 패턴). server_default 없음(nullable이라 기존 행 NULL).
   - upgrade/downgrade 대칭(downgrade=drop_column).
 
-- [ ] **Step 5: 마이그 적용 + drift 가드**
+- [ ] **Step 4: 마이그 적용 + drift 가드**
 
 Run: `cd apps/backend && DEBUG=true python -m app.scripts.reset_db && DEBUG=false pytest tests/test_migrations.py -v`
 Expected: reset_db `drop_all + alembic upgrade head 완료`; drift 가드(compare_metadata 빈 diff) + enum-label 가드 PASS. attack_type 컬럼 존재.
 
-- [ ] **Step 6: 전체 백엔드 그린 + 커밋**
+- [ ] **Step 5: 전체 백엔드 그린 + 커밋**
 
 Run: `DEBUG=false pytest -q` → 기존 전부 PASS.
 ```bash
-git add apps/backend/app/models/enums.py apps/backend/app/models/canonical_item.py apps/backend/alembic/versions/<hash>_add_attack_type_column.py
-git commit -m "feat(range): canonical_item attack_type 컬럼(평문 str·nullable·NULL≡melee) + AttackType enum + Alembic 세 번째 실전"
+git add apps/backend/app/models/canonical_item.py apps/backend/alembic/versions/<hash>_add_attack_type_column.py
+git commit -m "feat(range): canonical_item attack_type 컬럼(평문 str·nullable·NULL≡melee) + Alembic 세 번째 실전"
 ```
 
 ---
@@ -98,7 +90,7 @@ git commit -m "feat(range): canonical_item attack_type 컬럼(평문 str·nullab
 - Test: `apps/backend/tests/test_card_normalize.py`(또는 기존 정규화 테스트 파일), `apps/backend/tests/test_claude_card.py`, `apps/backend/tests/test_canonical_repo.py`
 
 **Interfaces:**
-- Consumes: `AttackType`·`ATTACK_MELEE/RANGED`(T1).
+- Consumes: 문자열 상수 `ATTACK_MELEE="melee"`·`ATTACK_RANGED="ranged"`(T1, canonical_item.py). Python enum 없음.
 - Produces: 정규화된 card dict에 `attackType: "melee"|"ranged"`; `CardPayload.attackType: str`; canonical 저장/로드 attack_type.
 
 > ⭐ 검증: 안티-스큐 가이드 "기본 근접, 명백히 발사/투척/분사만 원거리". 누락/이상값→melee. 구 캐시 행 NULL→melee.
