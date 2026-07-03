@@ -68,6 +68,9 @@ class CanonicalItem(SQLModel, table=True):
     walk_status: Optional[str] = Field(default=None)          # None|pending|ready|failed
     walk_requested_at: Optional[datetime] = Field(default=None)  # pending 진입 시각(stale 복구)
 
+    # 전투 사거리 확장 v1(병종). 평문 str·nullable, walk_status 동형. None ≡ ATTACK_MELEE.
+    attack_type: Optional[str] = Field(default=None, nullable=True)  # None ≡ melee
+
     # 관계
     effect: Optional["Effect"] = Relationship(back_populates="items")
     discoverer: Optional["User"] = Relationship(back_populates="discovered_items")
@@ -79,3 +82,7 @@ WALK_NONE = "none"
 WALK_PENDING = "pending"
 WALK_READY = "ready"
 WALK_FAILED = "failed"
+
+# attack_type 값(평문 str; None ≡ ATTACK_MELEE). 전투 사거리 확장 v1(병종).
+ATTACK_MELEE = "melee"
+ATTACK_RANGED = "ranged"
