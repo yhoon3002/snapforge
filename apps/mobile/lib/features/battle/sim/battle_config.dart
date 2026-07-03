@@ -26,8 +26,10 @@ class BattleConfig {
   static const double atkBaseSeconds = 1.2;
   static const double atkSpeedK = 40;
   static const double unitAttackRange = 22;
-  static const double rangedAttackRange = 55; // 병종(사거리 확장 v1) — ranged 전용
-  static const double aggroRadius = 80; // 교전 시작 거리(>= unitAttackRange)
+  static const double rangedAttackRange = 55; // 병종(사거리 확장 v1) — ranged 전용.
+  // ⚠️ 튜닝 시 rangedAttackRange <= aggroRadius(80) 유지: 넘으면 타깃획득이 사거리보다
+  // 짧은 데서 게이트돼 원거리가 풀사거리 교전을 못 한다(acquireTarget이 aggroRadius로 제한).
+  static const double aggroRadius = 80; // 교전 시작 거리(>= unitAttackRange; ranged 상한)
 
   // 타워(스탯 100예산과 별개)
   static const double kingHp = 600;
