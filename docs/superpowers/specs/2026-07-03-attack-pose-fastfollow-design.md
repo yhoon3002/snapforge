@@ -6,7 +6,7 @@
 **핵심 원칙(회귀 방지):** walk 코드를 generic `PosePipeline`으로 **리팩터하는 태스크**와 **attack을 파라미터로 추가하는 태스크**를 **분리**한다. 리팩터 T는 기존 walk 테스트 전부 그린(동작 불변 증명), 그 다음 T에서 attack 추가. 한 T에 리팩터+신기능 안 섞음.
 
 ## 확정 결정 (브레인스토밍 축 1–4)
-- **1. 포즈 모델 = 옵션 B.** 코드 일반화(`PosePipeline(kind)`) + DB per-pose 컬럼(`attack_*` 3컬럼, walk 컬럼/데이터 무변경). C(pose 테이블)는 5+ 포즈 확실할 때. 지금 불확실 → B.
+- **1. 포즈 모델 = 옵션 B.** 코드 일반화(`PosePipeline(kind)`) + DB per-pose 컬럼(`attack_*` 3컬럼, walk 컬럼/데이터 무변경). **wire(API 응답 필드)도 per-pose 유지**(walkStatus 리네임 X — 리팩터 게이트 "walk 테스트 무수정 그린 = 동작 불변" 순수성 보존; 코드만 generic, wire/컬럼은 per-pose). C(pose 테이블)는 5+ 포즈 확실할 때. 지금 불확실 → B.
 - **2. 생성 = Kontext img2img + attack_type 분기 프롬프트.** melee=`"mid-attack, lunging forward with a melee strike, aggressive"` / ranged=`"mid-attack, firing/projecting a ranged attack forward, aiming"`(크리처 친화).
 - **3. 렌더 = `_attackPose` 공통 창 분리.** 공격 발사(attacksThisStep·비구조물)마다 병종 무관 타이머. `_Strike`(lunge)=근접 전용·투사체=원거리 전용 유지. 근접 attackArt 표시 중 lunge 오프셋 ×0.4(튜닝 상수).
 - **4. 인디케이터 = 타일 집계 + 상세 포즈별.** 판정=로컬 스프라이트 유무(폴링 0). 전투 필드 제외.
@@ -43,8 +43,9 @@ generic 코드가 `getattr/setattr(item, col)`로 kind별 컬럼 읽고/쓴다. 
 - `run_pose_generation(key, kind)` — BackgroundTask 진입.
 - `canonical_repo.set_pose_pending(session, item, kind, now)`·`set_pose_result(session, item, kind, sprite, status)` — set_walk_* 일반화(kind→컬럼 매핑, tz-naive 정규화 유지).
 - `fal_gen.generate_pose(kind, idle_png, attack_type)` — 프롬프트 리졸버: kind=walk→기존 WALK_INSTR / kind=attack→attack_type 분기(melee|ranged instr). 기존 generate_walk는 generate_pose(walk,...) 위임 또는 대체.
-- 엔드포인트 `cards.py`: `POST /generate-pose {canonicalKey, kind}`(기본 walk 후방호환) → `request_pose`. `GET /pose/{key}?kind=walk|attack` → `{poseStatus, poseSpriteBase64?}`(kind별 컬럼).
-- **리팩터 게이트:** 기존 walk 테스트(pose_pipeline·pose_generation·pose_router) **전부 그린 = walk 동작 byte 불변**. 이걸 리팩터 T에서 증명(신규 로직 아님, 같은 walk 결과).
+- 엔드포인트 `cards.py`: `POST /generate-pose {canonicalKey, kind?}`(kind 기본 "walk" — **가산**, 구 walk 클라 요청 무변경) → `request_pose(kind)`. `GET /pose/{key}?kind=walk|attack`(기본 walk).
+- **⚠️ wire는 per-pose 유지(외부 계약 보수적):** 응답 필드를 리네임하지 않는다. walk 응답 = `{walkStatus, walkSpriteBase64}`(**무변경**), attack 응답 = `{attackStatus, attackSpriteBase64}`(신규·병렬). 즉 **코드는 generic(kind)·wire는 per-pose 필드**(per-pose 컬럼과 동형). 이유: walkStatus→poseStatus 리네임은 클라 파서/walk 테스트를 함께 바꿔야 해 리팩터 게이트의 "동작 불변 증명"이 사라진다. 리네임 실익=코드 미관뿐이라 wire는 per-pose로 둔다.
+- **리팩터 게이트:** 기존 walk 테스트(pose_pipeline·pose_generation·pose_router) + 클라 walk 파서 **무수정 전부 그린 = walk 동작 byte 불변 증명**. 리팩터 T는 내부 코드만 generic화(엔드포인트/응답/클라 파서/테스트 무변경). 이게 게이트의 순수성.
 
 ### attack T (파라미터 추가)
 - `fal_gen`: attack 프롬프트(melee/ranged) 상수 + 리졸버 attack 분기.
@@ -54,7 +55,7 @@ generic 코드가 `getattr/setattr(item, col)`로 kind별 컬럼 읽고/쓴다. 
 ---
 
 ## 클라 — generic pose service (리팩터 → attack)
-- `walk_pose_service.dart` → pose service 일반화: `PoseClient.requestPose(kind, key)`·`pollPose(kind, key)`(HTTP kind 파라미터). parse 헬퍼 generic. (기존 walk 호출 = kind='walk'.)
+- `walk_pose_service.dart` → pose service 일반화: `PoseClient.requestPose(kind, key)`·`pollPose(kind, key)`(HTTP kind 파라미터). **파서는 per-pose 필드 유지**(walk=`walkStatus`/`walkSpriteBase64` 무변경, attack=`attackStatus`/`attackSpriteBase64` 병렬) — kind별 필드명 읽기(코드 generic·wire per-pose). 기존 walk 파서/테스트 무변경(리팩터 게이트).
 - `CollectionStore.ensureWalk` → `ensurePose(kind, card)` 일반화(dedup·폴링·no-throw 동일). `add()`·`init()` 재개가 **walk + attack 둘 다** 트리거(포즈별 in-flight dedup).
 - `local_collection_repository.dart`: `<id>.walk.png`(기존) + `<id>.attack.png`. 로드 시 두 파일 하이드레이트 → walkArtBytes/attackArtBytes. addPose(kind) 일반화.
 - `OwnedCard.attackArtBytes` 전파.
