@@ -18,7 +18,7 @@ from app.services.sprite_validate import validate_sprite
 logger = logging.getLogger(__name__)
 
 _RECOG_KEYS = ("name", "element", "attack", "health", "speed", "special",
-               "effect", "rarity")
+               "effect", "rarity", "attackType")
 _RETAKE_MIN_COVER = 0.03
 _RETAKE_EMPTY = "물체가 잘 안 보여요 — 조준 박스 안에 두고 다시 찍어주세요"
 _RETAKE_UNIDENTIFIED = "물체를 특정하지 못했어요 — 또렷하게 다시 찍어주세요"
