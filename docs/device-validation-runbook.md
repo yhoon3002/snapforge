@@ -1,9 +1,9 @@
-# 기기 검증 런북 — 대기 3건 한 세션 (2026-07-02)
+# 기기 검증 런북 (living doc)
 
-실기기에서 한 번에 검증할 3건: **① 컬렉션 영속화**(2e6f44f) · **② B 전신 스프라이트 렌더**(06e6146) · **③ 멀티포즈 C walk**(feat/multipose-c 머지 + canonicalKey 패스트팔로우 0dd5b78).
-셋 다 전제가 같다: 백엔드 살아있고(FAL_KEY 로드), walk 컬럼 반영된 DB, 실기기가 터널로 백엔드에 도달.
+실기기 검증 항목: **① 컬렉션 영속화**(2e6f44f) · **② B 전신 스프라이트 렌더**(06e6146) · **③ 멀티포즈 C walk**(feat/multipose-c + canonicalKey 0dd5b78) · **④ 전투 사거리 근접/원거리**(combat-ranges 693b224).
+전제 공통: 백엔드 살아있고(FAL_KEY 로드), 마이그 반영된 DB(walk 3컬럼 + attack_type), 실기기가 터널로 백엔드에 도달.
 
-> ⚠️ 이 문서는 **미커밋**(원하면 커밋). 터널 URL·기기 ID는 세션마다 바뀌니 명령의 `<...>`를 그때 값으로 채운다.
+> 터널 URL·기기 ID는 세션마다 바뀌니 명령의 `<...>`를 그때 값으로 채운다. reset_db는 최신 마이그(attack_type 포함)까지 재구축하므로 병종 검증도 같은 환경.
 
 ---
 
@@ -17,7 +17,7 @@ docker exec snapforge-db-1 pg_isready        # 성공 신호: "accepting connect
 ```
 **성공 신호:** `pg_isready` → `... accepting connections`. redis도 `docker ps`에 Up.
 
-### 1-2. DB 리셋 — ⚠️ `DEBUG=true` 필수 (walk 컬럼 반영)
+### 1-2. DB 리셋 — ⚠️ `DEBUG=true` 필수 (walk 3컬럼 + attack_type 반영)
 ```bash
 cd apps/backend && source .venv/bin/activate
 DEBUG=true python -m app.scripts.reset_db
@@ -121,9 +121,39 @@ docker exec snapforge-db-1 psql -U postgres -d snapforge -c \
 - (A)는 되는데 (B) walk가 안 뜨면 → 클라 수령/디코드/스왑 **재확인**(로컬 `<id>.walk.png` 저장됐나: `<앱 도큐먼트>/collection_images/`; 또는 poseFor/`_walkCache`).
 - (A)에서 `failed` → FAL_KEY/Kontext(§트러블슈팅), **버그 아닐 수 있음**(fal 일시 오류 → 20분 stale 후 재킥).
 
+### ④ 전투 사거리 근접/원거리 (combat-ranges 693b224)
+> 병종은 Claude가 촬영 인식 때 판정 → canonical 캐시. **attackType은 로그에 안 남으니 DB로 확인**(walk_status와 동형). 판정은 canonical당 고정(리롤 없음).
+
+**절차:**
+1. **원거리 후보 촬영** — "명백히 쏘는/뿌리는/던지는" 물체: 물총·분무기·장난감 활·스프레이 등. 수집.
+2. **대조군 촬영** — 아무 일반 물체: 컵·인형·책 등. 수집. (안티-스큐 "기본 근접" 검증용.)
+3. **DB로 판정 확인**(수집 후):
+```bash
+docker exec snapforge-db-1 psql -U postgres -d snapforge -c \
+"SELECT canonical_key, attack_type, (sprite_base64 IS NOT NULL) AS has_idle FROM canonical_item ORDER BY created_at DESC;"
+```
+4. **전투 배치** — 두 카드를 덱에 넣고(덱빌더) 전투 → 이동/교전 관찰. (원거리는 근접보다 뒤에 배치해 카이팅 체감.)
+
+**체크리스트:**
+- [ ] 원거리 후보 카드 `attack_type = 'ranged'` (Claude가 발사/분사 물체를 원거리로 판정).
+- [ ] 대조군 카드 `attack_type = 'melee'` (일반 물체는 기본 근접 — 안티-스큐 작동, 원거리 남발 없음).
+- [ ] 전투에서 **원거리 = 적에게 ~55 거리서 멈춰 날아가는 투사체 발사**(구조물처럼), **lunge 잽 없음**.
+- [ ] **근접 = 적에 붙어서(~22) windup→strike→recoil lunge 잽**. 둘이 **시각적으로 명확히 구분**됨.
+- [ ] 원거리가 근접보다 **먼저 사거리에 들어가 먼저 때린다**(카이팅 구조 — 근접이 55→22 좁히는 동안 원거리가 선타).
+- [ ] (겸사) 근접 앞 + 원거리 뒤 배치가 "누가 먼저 내냐"보다 전술적으로 깊어진 느낌.
+
+**판정:**
+- 3의 attack_type이 후보=ranged/대조군=melee = **판정(B) 통과**. 둘 다 melee면 안티-스큐가 과해 원거리 안 나옴(프롬프트 재검토) / 일반 물체가 ranged면 스큐(남발).
+- 4의 시각 구분(원거리 투사체+no-lunge / 근접 lunge) = **렌더 통과**. 원거리가 근접처럼 붙어 때리면 → range 병종화/EntitySnapshot.attackType 전파 **재확인**(단, ⚠️ **정지·교전 중이 아니라 실제로 접근하는 순간**에 봐야; 이미 붙은 뒤면 둘 다 제자리).
+- ⚠️ 원거리도 **강 건너는 못 쏜다**(같은 강변만 교전, 다리 우회) — 정상(v1 설계).
+
 ---
 
 ## 3. 함정 / 예상 상황 (미리 알기)
+
+- **병종(attackType) 로그 라인 없다.** recognize는 `HIT/MISS key=`만 남긴다(walk_status처럼). Claude 판정은 **DB `attack_type` 컬럼**(④-3 쿼리)으로 확인. 신규 수집은 `'melee'`/`'ranged'` 명시 저장(구 행만 NULL≡melee).
+- **원거리 카드도 스프라이트 필요.** 병종은 range/투사체만 바꾼다 — 카드가 렌더되려면 `tier=clean` idle 스프라이트가 있어야(③과 동일). placeholder면 재촬영.
+- **원거리가 근접처럼 보이면 타이밍 문제일 수 있다.** 원거리 vs 근접 차이는 **접근 순간**(원거리는 55서 멈춤)에 드러난다. 이미 교전에 들어가 서로 붙은/멈춘 뒤면 구분 안 됨 — 유닛이 필드를 가로질러 적에게 **다가가는 구간**을 봐라.
 
 - **walk가 첫 세션에 안 뜬다 = 정상.** 생성 15초~16분 vs 클라 폴 ≈23초. "안 걸어도 버그 아님, 생성 중." 다음 실행에서 확실히.
 - **walk 성공 로그 라인은 없다.** `_do_walk_generation`은 성공 시 로그를 안 남긴다(실패만 `walk generation failed key=...`). 진행은 **DB `walk_status`**(2③A 쿼리) + uvicorn 접속 로그(generate-pose/pose)로 본다. `tier=clean/pre_rembg/placeholder` 로그는 **idle 스프라이트(generate-art)**용이지 walk용이 아니다.
@@ -141,6 +171,11 @@ docker exec snapforge-db-1 psql -U postgres -d snapforge -c \
 ```bash
 docker exec snapforge-db-1 psql -U postgres -d snapforge -c \
 "SELECT canonical_key, walk_status, (walk_sprite_base64 IS NOT NULL) AS has_walk, (sprite_base64 IS NOT NULL) AS has_idle FROM canonical_item ORDER BY walk_requested_at DESC NULLS LAST;"
+```
+**DB 병종(attackType) 확인:**
+```bash
+docker exec snapforge-db-1 psql -U postgres -d snapforge -c \
+"SELECT canonical_key, attack_type, (sprite_base64 IS NOT NULL) AS has_idle FROM canonical_item ORDER BY created_at DESC;"
 ```
 **walk 실패 로그만 보기:** uvicorn 콘솔에서 `walk generation failed` 검색.
 **idle 생성 성공 확인:** uvicorn 로그 `generate_art: tier=clean ... done key=...`.
