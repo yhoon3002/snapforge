@@ -80,17 +80,31 @@ async def generate_pose(body: GeneratePoseInput, background: BackgroundTasks,
     item = await repo.get_by_key(session, body.canonicalKey)
     if item is None:
         raise HTTPException(status_code=404, detail="canonical_item 없음")
-    status = await pose_pipeline.request_walk(session, item, background, utcnow())
+    # kind="walk"(기본)는 walk 전용 위임 래퍼를 그대로 호출 — 기존 monkeypatch 지점
+    # (pose_pipeline.request_walk) 무변경 유지. 다른 kind(attack 등)는 generic 경유.
+    if body.kind == "walk":
+        status = await pose_pipeline.request_walk(session, item, background, utcnow())
+    else:
+        status = await pose_pipeline.request_pose(session, item, body.kind, background,
+                                                   utcnow())
     return WalkStatusResponse(walkStatus=status)
 
 
 @router.get("/pose/{key}", response_model=PosePayload)
-async def get_pose(key: str, session: AsyncSession = Depends(get_session)):
+async def get_pose(key: str, kind: str = "walk",
+                   session: AsyncSession = Depends(get_session)):
     item = await repo.get_by_key(session, key)
     if item is None:
         raise HTTPException(status_code=404, detail="canonical_item 없음")
-    status = item.walk_status or "none"
-    sprite = item.walk_sprite_base64 if status == "ready" else None
+    if kind == "walk":
+        status = item.walk_status or "none"
+        sprite = item.walk_sprite_base64 if status == "ready" else None
+        return PosePayload(walkStatus=status, walkSpriteBase64=sprite)
+    # 다른 kind(attack 등): 응답 스키마는 wire per-pose로 fast-follow에서 확장(T3).
+    # 지금은 컬럼만 generic 매핑으로 읽어 동일한 PosePayload 모양으로 내려준다.
+    status_c, sprite_c, _ = repo._POSE_COLUMNS[kind]
+    status = getattr(item, status_c, None) or "none"
+    sprite = getattr(item, sprite_c, None) if status == "ready" else None
     return PosePayload(walkStatus=status, walkSpriteBase64=sprite)
 
 

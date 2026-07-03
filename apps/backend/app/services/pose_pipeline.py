@@ -35,41 +35,57 @@ def decide_kick(status: Optional[str], requested_at: Optional[datetime],
     return True  # none | failed | None | 미지값
 
 
-async def _do_walk_generation(session, item) -> None:
-    """item.sprite_base64 → Kontext walk → rembg → item 캐시·커밋.
+async def _do_pose_generation(session, item, kind: str) -> None:
+    """item.sprite_base64 → Kontext kind 포즈 → rembg → item 캐시·커밋.
     (세션·item 주입 = 테스트 용이). idle 없으면 no-op."""
     if not item.sprite_base64:
         return
     try:
         idle = base64.standard_b64decode(item.sprite_base64)
-        raw = await fal_gen.generate_walk(idle)
+        raw = await fal_gen.generate_pose(kind, idle, item.attack_type)
         clean = keep_largest_in_sprite(await fal_bg.remove_background(raw))
-        await repo.set_walk_result(
-            session, item, base64.standard_b64encode(clean).decode(), WALK_READY)
+        await repo.set_pose_result(
+            session, item, kind, base64.standard_b64encode(clean).decode(), WALK_READY)
     except Exception:
-        logger.exception("walk generation failed key=%s", item.canonical_key)
-        await repo.set_walk_result(session, item, None, WALK_FAILED)
+        logger.exception("%s generation failed key=%s", kind, item.canonical_key)
+        await repo.set_pose_result(session, item, kind, None, WALK_FAILED)
 
 
-async def run_walk_generation(key: str) -> None:
+async def _do_walk_generation(session, item) -> None:
+    """walk 전용 위임 래퍼(기존 시그니처 유지 — walk 테스트가 직접 호출)."""
+    await _do_pose_generation(session, item, "walk")
+
+
+async def run_pose_generation(key: str, kind: str) -> None:
     """BackgroundTask 진입점 — 자체 세션 획득 후 위임."""
     async with async_session_maker() as session:
         item = await repo.get_by_key(session, key)
         if item is not None:
-            await _do_walk_generation(session, item)
+            await _do_pose_generation(session, item, kind)
+
+
+async def run_walk_generation(key: str) -> None:
+    """walk 전용 위임 래퍼(기존 시그니처 유지 — walk 테스트가 직접 호출)."""
+    await run_pose_generation(key, "walk")
+
+
+async def request_pose(session, item, kind: str, background: BackgroundTasks, now) -> str:
+    """item(존재 보장) → kind 포즈 상태 반환. idle 있으면 필요 시 킥(BackgroundTask)."""
+    if now.tzinfo is not None:
+        # *_requested_at은 DB에 naive로 저장되므로(TIMESTAMP WITHOUT TIME ZONE),
+        # decide_kick의 뺄셈이 aware/naive를 섞지 않도록 여기서 미리 strip.
+        now = now.replace(tzinfo=None)
+    status_c, _, req_c = repo._POSE_COLUMNS[kind]
+    status = getattr(item, status_c) or WALK_NONE
+    if not item.sprite_base64:
+        return status  # idle sprite 없음 → 킥 안 함
+    if not decide_kick(getattr(item, status_c), getattr(item, req_c), now):
+        return status
+    await repo.set_pose_pending(session, item, kind, now)
+    background.add_task(run_pose_generation, item.canonical_key, kind)
+    return WALK_PENDING
 
 
 async def request_walk(session, item, background: BackgroundTasks, now) -> str:
-    """item(존재 보장) → walk 상태 반환. idle 있으면 필요 시 킥(BackgroundTask)."""
-    if now.tzinfo is not None:
-        # walk_requested_at은 DB에 naive로 저장되므로(TIMESTAMP WITHOUT TIME ZONE),
-        # decide_kick의 뺄셈이 aware/naive를 섞지 않도록 여기서 미리 strip.
-        now = now.replace(tzinfo=None)
-    status = item.walk_status or WALK_NONE
-    if not item.sprite_base64:
-        return status  # idle sprite 없음 → 킥 안 함
-    if not decide_kick(item.walk_status, item.walk_requested_at, now):
-        return status
-    await repo.set_walk_pending(session, item, now)
-    background.add_task(run_walk_generation, item.canonical_key)
-    return WALK_PENDING
+    """walk 전용 위임 래퍼(기존 시그니처 유지 — walk 테스트가 직접 호출)."""
+    return await request_pose(session, item, "walk", background, now)

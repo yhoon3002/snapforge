@@ -42,6 +42,7 @@ class RecognitionInput(BaseModel):
 
 class GeneratePoseInput(BaseModel):
     canonicalKey: str
+    kind: str = "walk"  # 멀티포즈 fast-follow(가산 필드): walk|attack. 생략 시 기존 walk 동작 무변경.
 
 
 class WalkStatusResponse(BaseModel):

@@ -142,15 +142,27 @@ WALK_INSTR = (
 )
 
 
-def _walk_args(image_url: str, *, seed: int) -> dict:
-    """Kontext walk arg 빌더(순수·테스트 대상)."""
+def _pose_instr(kind: str, attack_type: str | None = None) -> str:
+    """kind(+attack_type) → Kontext 지시 프롬프트. walk만 구현, attack은 T3에서."""
+    if kind == "walk":
+        return WALK_INSTR
+    raise ValueError(f"unknown pose kind {kind}")  # attack은 T3에서
+
+
+def _pose_args(image_url: str, instr: str, *, seed: int) -> dict:
+    """Kontext pose arg 빌더(순수). _walk_args가 이걸로 위임."""
     return {
         "image_url": image_url,
-        "prompt": WALK_INSTR,
+        "prompt": instr,
         "num_inference_steps": 28,
         "guidance_scale": 2.5,
         "seed": seed,
     }
+
+
+def _walk_args(image_url: str, *, seed: int) -> dict:
+    """Kontext walk arg 빌더(순수·테스트 대상). _pose_args 위임 — 출력 무변경."""
+    return _pose_args(image_url, WALK_INSTR, seed=seed)
 
 
 async def _upload_png(png: bytes) -> str:
@@ -160,6 +172,27 @@ async def _upload_png(png: bytes) -> str:
         return await fal_client.upload_async(png, "image/png")
     except Exception:  # noqa: BLE001
         return "data:image/png;base64," + base64.standard_b64encode(png).decode()
+
+
+async def generate_pose(kind: str, idle_png: bytes, attack_type: str | None = None, *,
+                        seed: int = 1) -> bytes:
+    """idle 스프라이트(PNG) → Kontext kind 포즈 raw PNG. rembg는 호출측.
+    walk는 generate_walk에 위임(테스트 모킹 지점을 fal_gen.generate_walk 단일화 —
+    pose_pipeline이 kind="walk"로 이 함수를 호출해도 monkeypatch된 generate_walk가 실행됨,
+    동일 모듈 내 바인딩이 늦게 해석되기 때문)."""
+    if kind == "walk":
+        return await generate_walk(idle_png, seed=seed)
+    import fal_client
+    image_url = await _upload_png(idle_png)
+    instr = _pose_instr(kind, attack_type)
+    handler = await fal_client.submit_async(
+        KONTEXT_MODEL, arguments=_pose_args(image_url, instr, seed=seed))
+    result = await handler.get()
+    img_url = result["images"][0]["url"]
+    async with httpx.AsyncClient() as c:
+        r = await c.get(img_url)
+        r.raise_for_status()
+        return r.content
 
 
 async def generate_walk(idle_png: bytes, *, seed: int = 1) -> bytes:
