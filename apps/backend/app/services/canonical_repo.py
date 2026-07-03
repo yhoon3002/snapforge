@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.canonical_item import CanonicalItem
+from app.models.canonical_item import ATTACK_MELEE, CanonicalItem
 from app.models.enums import ElementType, Rarity
 
 _UPSERT_COLS = (
@@ -30,7 +30,7 @@ def card_to_values(card: dict, *, key: str, source_b64: Optional[str],
         "base_attack": card["attack"], "base_health": card["health"],
         "base_speed": card["speed"], "base_special": card["special"],
         "canonical_key": key, "effect_key": card.get("effect", "none"),
-        "attack_type": card.get("attackType", "melee"),
+        "attack_type": card.get("attackType", ATTACK_MELEE),
         "sprite_base64": card.get("spriteBase64"),
         "source_image_base64": source_b64, "category": card.get("category"),
         "degraded": degraded, "capture_count": 1,
@@ -46,7 +46,7 @@ def item_to_card(item: CanonicalItem) -> dict:
         "attack": item.base_attack, "health": item.base_health,
         "speed": item.base_speed, "special": item.base_special,
         "effect": item.effect_key, "rarity": item.rarity.value,
-        "attackType": item.attack_type or "melee",  # NULL(구 캐시 행) → melee
+        "attackType": item.attack_type or ATTACK_MELEE,  # NULL(구 캐시 행) → melee
         "spriteBase64": item.sprite_base64,
     }
 

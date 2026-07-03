@@ -2,6 +2,8 @@ from typing import Optional
 
 from pydantic import BaseModel
 
+from app.models.canonical_item import ATTACK_MELEE
+
 
 class CardPayload(BaseModel):
     name: str
@@ -12,7 +14,7 @@ class CardPayload(BaseModel):
     special: int
     effect: str
     rarity: str
-    attackType: str = "melee"  # 전투 사거리 확장 v1(병종). 누락→melee.
+    attackType: str = ATTACK_MELEE  # 전투 사거리 확장 v1(병종). 누락→melee.
     spriteBase64: Optional[str] = None  # 인식(MISS)엔 없음, hit/생성엔 있음
 
 
@@ -33,7 +35,7 @@ class RecognitionInput(BaseModel):
     special: int
     effect: str
     rarity: str
-    attackType: str = "melee"  # 전투 사거리 확장 v1(병종). 누락(구 클라)→melee.
+    attackType: str = ATTACK_MELEE  # 전투 사거리 확장 v1(병종). 누락(구 클라)→melee.
     canonicalKey: str = ""
     description: str = ""
 

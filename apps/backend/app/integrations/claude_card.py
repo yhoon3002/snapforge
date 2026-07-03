@@ -5,6 +5,7 @@ import json
 from anthropic import AsyncAnthropic
 
 from app.core.config import settings
+from app.models.canonical_item import ATTACK_MELEE
 
 _PROMPT = (
     "이 사진 속 물체를 1:1 카드 배틀러의 카드로 변환해라. "
@@ -44,7 +45,7 @@ _PROMPT = (
 FALLBACK_DRAFT = {
     "name": "수수께끼 물체", "element": "metal",
     "attack": 25, "health": 25, "speed": 25, "special": 25, "effect": "none",
-    "rarity": "common", "description": "", "attackType": "melee",
+    "rarity": "common", "description": "", "attackType": ATTACK_MELEE,
 }
 
 

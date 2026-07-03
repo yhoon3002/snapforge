@@ -1,6 +1,8 @@
 """Claude 드래프트 카드 → 검증/정규화(예산 불변). 순수·결정적."""
 import math
 
+from app.models.canonical_item import ATTACK_MELEE, ATTACK_RANGED
+
 _ELEMENTS = {"metal", "organic", "liquid", "electronic", "mineral"}
 _EFFECTS = {"explode", "healAura", "shield", "none"}
 _MIN_AXIS = 10
@@ -8,7 +10,7 @@ _MAX_AXIS = 70
 _TOTAL = 100
 _NONE_PREMIUM = 8  # effect=none 보너스: special=_MIN_AXIS(10) 고정, 전투 3축 합=(_TOTAL-_MIN_AXIS)+_NONE_PREMIUM=98, 총 108
 _RARITIES = {"common", "rare", "epic", "legendary"}
-_ATTACK_TYPES = {"melee", "ranged"}  # 전투 사거리 확장 v1(병종). 스탯/예산과 무관.
+_ATTACK_TYPES = {ATTACK_MELEE, ATTACK_RANGED}  # 전투 사거리 확장 v1(병종). 스탯/예산과 무관.
 
 
 def _coerce_axis(x) -> float:
@@ -94,7 +96,7 @@ def normalize_card(draft: dict) -> dict:
     # rarity는 코스메틱(전투·스탯·코스트 무관). deck_cost는 스탯 파생(costFromStats/compute_cost).
     attack_type = draft.get("attackType")
     if attack_type not in _ATTACK_TYPES:
-        attack_type = "melee"  # 누락/이상값 → 기본 근접(병종은 스탯/예산과 무관·가산 축)
+        attack_type = ATTACK_MELEE  # 누락/이상값 → 기본 근접(병종은 스탯/예산과 무관·가산 축)
     return {
         "name": name, "element": element,
         "attack": a, "health": h, "speed": s, "special": sp,
