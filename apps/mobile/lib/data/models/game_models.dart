@@ -14,6 +14,10 @@ const int kMaxDeckSize = 8;
 /// 덱 예산 상한.
 const int kDeckBudgetMax = 58; // 8장 평균 ~6.9 → 합 ~55 ≤ 58 통과; all-8(64)/all-9(72) 차단(상한 7.25/장). (브레인스토밍 2026-06-24)
 
+/// 전투 성립 최소 장수 = BattleConfig.handSize(현재 4). 이 값 미만이면 손패를 못 채워 전투 불가.
+/// (sim import 회피 위해 여기 상수로 두고, 드리프트는 가드 테스트로 방지.)
+const int kMinBattleDeckSize = 4;
+
 Color colorForElement(CardElement e) {
   switch (e) {
     case CardElement.metal:
@@ -275,6 +279,9 @@ bool motionPending(OwnedCard c) =>
 /// 포즈(kind: 'walk' | 'attack')별 로컬 스프라이트 보유 여부. 'attack'만 attackArtBytes, 그 외는 walk 폴백.
 bool poseReady(OwnedCard c, String kind) =>
     kind == 'attack' ? c.attackArtBytes != null : c.walkArtBytes != null;
+
+/// 편성 가능 = 모션 완성(또는 mock/프리셋 예외). motionPending의 반대 — 단일 판정 소스.
+bool equipReady(OwnedCard c) => !motionPending(c);
 
 /// 이름으로 enum 찾기(unknown→fallback, throw 없음). 인덱스 의존 회피.
 T _enumByName<T extends Enum>(List<T> values, Object? name, T fallback) {
