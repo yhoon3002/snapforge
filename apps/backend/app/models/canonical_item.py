@@ -77,6 +77,11 @@ class CanonicalItem(SQLModel, table=True):
     attack_status: Optional[str] = Field(default=None, nullable=True)  # None ≡ 준비전
     attack_requested_at: Optional[datetime] = Field(default=None, nullable=True)
 
+    # 포즈 생성 실패 재시도 카운트(완전주의 편성·실패 UX). nullable·None≡0.
+    # canonical=글로벌 생성물이라 카운트도 글로벌(원인=idle+Kontext가 유저 무관). POSE_MAX_RETRIES 초과 시 자동재킥 중단.
+    walk_retry_count: Optional[int] = Field(default=None, nullable=True)
+    attack_retry_count: Optional[int] = Field(default=None, nullable=True)
+
     # 관계
     effect: Optional["Effect"] = Relationship(back_populates="items")
     discoverer: Optional["User"] = Relationship(back_populates="discovered_items")

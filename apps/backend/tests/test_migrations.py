@@ -69,12 +69,26 @@ async def test_walk_columns_present(session):
     conn = await session.connection()
     rows = await conn.execute(text(
         "SELECT column_name, is_nullable FROM information_schema.columns "
-        "WHERE table_name='canonical_item' AND column_name LIKE 'walk_%'"))
+        "WHERE table_name='canonical_item' AND column_name IN "
+        "('walk_sprite_base64', 'walk_status', 'walk_requested_at')"))
     cols = {r[0]: r[1] for r in rows}
     assert cols == {
         "walk_sprite_base64": "YES",
         "walk_status": "YES",
         "walk_requested_at": "YES",
+    }
+
+
+async def test_retry_count_columns_present(session):
+    """5번째 마이그레이션: canonical_item에 walk/attack_retry_count 2컬럼이 생성됐는지(전부 nullable)."""
+    conn = await session.connection()
+    rows = await conn.execute(text(
+        "SELECT column_name, is_nullable FROM information_schema.columns "
+        "WHERE table_name='canonical_item' AND column_name LIKE '%_retry_count'"))
+    cols = {r[0]: r[1] for r in rows}
+    assert cols == {
+        "walk_retry_count": "YES",
+        "attack_retry_count": "YES",
     }
 
 
