@@ -116,6 +116,12 @@ class _CollectionCard extends StatelessWidget {
               color: colorForAttackType(card.attackType),
             ),
           ),
+          if (motionPending(card))
+            const Positioned(
+              bottom: 6,
+              right: 6,
+              child: MotionPendingBadge(),
+            ),
         ],
       ),
     );

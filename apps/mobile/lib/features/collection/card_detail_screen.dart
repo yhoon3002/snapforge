@@ -103,6 +103,16 @@ class CardDetailScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (card.canonicalKey.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      '모션  walk ${poseReady(card, 'walk') ? '✓' : '⏳'}'
+                      '  attack ${poseReady(card, 'attack') ? '✓' : '⏳'}',
+                      style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.6),
+                          fontSize: 12),
+                    ),
+                  ],
                 ],
               ),
             ),

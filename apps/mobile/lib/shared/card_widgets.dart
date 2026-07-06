@@ -153,6 +153,29 @@ class CostBadge extends StatelessWidget {
   }
 }
 
+/// walk/attack 포즈 스프라이트가 아직 백엔드에서 비동기 생성 중일 때 표시하는 작은 코너 배지.
+/// AttackTypeBadge/CostBadge와 동일한 원형·크기·톤(어두운 원형 배경)으로 시각 일관성 유지.
+class MotionPendingBadge extends StatelessWidget {
+  final double size;
+  const MotionPendingBadge({super.key, this.size = 20});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+      ),
+      child: Icon(Icons.hourglass_bottom,
+          size: size * 0.6, color: Colors.white.withValues(alpha: 0.85)),
+    );
+  }
+}
+
 /// 빈 덱 슬롯용 점선 테두리 컨테이너.
 class DottedSlot extends StatelessWidget {
   final Widget child;

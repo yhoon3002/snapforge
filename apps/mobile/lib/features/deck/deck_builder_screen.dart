@@ -310,6 +310,12 @@ class _PickerCard extends StatelessWidget {
                 right: 6,
                 child: Icon(Icons.check_circle, color: AppColors.gold, size: 20),
               ),
+            if (motionPending(card))
+              const Positioned(
+                bottom: 4,
+                right: 4,
+                child: MotionPendingBadge(size: 18),
+              ),
           ],
         ),
       ),

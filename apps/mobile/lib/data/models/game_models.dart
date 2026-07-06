@@ -267,6 +267,15 @@ class OwnedCard {
       );
 }
 
+/// canonical 매칭 카드인데 walk/attack 포즈 중 하나라도 아직 없으면 true(백엔드 비동기 생성 대기중).
+/// mock/구카드(canonicalKey 빈 문자열)는 모션 대상이 아니므로 항상 false. 렌더 전용(로컬 바이트 유무만, 폴링 0).
+bool motionPending(OwnedCard c) =>
+    c.canonicalKey.isNotEmpty && (c.walkArtBytes == null || c.attackArtBytes == null);
+
+/// 포즈(kind: 'walk' | 'attack')별 로컬 스프라이트 보유 여부. 'attack'만 attackArtBytes, 그 외는 walk 폴백.
+bool poseReady(OwnedCard c, String kind) =>
+    kind == 'attack' ? c.attackArtBytes != null : c.walkArtBytes != null;
+
 /// 이름으로 enum 찾기(unknown→fallback, throw 없음). 인덱스 의존 회피.
 T _enumByName<T extends Enum>(List<T> values, Object? name, T fallback) {
   for (final v in values) {
