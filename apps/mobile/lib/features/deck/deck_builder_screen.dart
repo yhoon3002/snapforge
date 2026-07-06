@@ -37,17 +37,13 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   // 카드 id로 식별(안정 고유 키).
   bool _inDraft(OwnedCard c) => _draft.any((d) => d.id == c.id);
 
-  bool _canAdd(OwnedCard c) =>
-      _draft.length < kMaxDeckSize && !wouldExceedBudget(_draft, c);
-
   void _toggle(OwnedCard c) {
-    setState(() {
-      if (_inDraft(c)) {
-        _draft.removeWhere((d) => d.id == c.id);
-      } else if (_canAdd(c)) {
-        _draft.add(c);
-      }
-    });
+    if (_inDraft(c)) {
+      setState(() => _draft.removeWhere((d) => d.id == c.id));
+      return;
+    }
+    if (pickerBlockReason(c, _draft, selected: false) != null) return; // 방어(호출측이 이미 게이트)
+    setState(() => _draft.add(c));
   }
 
   void _save() {
@@ -91,12 +87,21 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
               itemBuilder: (context, i) {
                 final card = collection[i];
                 final selected = _inDraft(card);
-                final disabled = !selected && !_canAdd(card);
+                final reason = pickerBlockReason(card, _draft, selected: selected);
+                final disabled = !selected && reason != null;
                 return _PickerCard(
                   card: card,
                   selected: selected,
                   disabled: disabled,
-                  onTap: () => _toggle(card),
+                  onTap: () {
+                    if (disabled) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(reason), duration: const Duration(seconds: 2)),
+                      );
+                      return;
+                    }
+                    _toggle(card);
+                  },
                 );
               },
             ),
@@ -249,7 +254,7 @@ class _PickerCard extends StatelessWidget {
     return Opacity(
       opacity: disabled ? 0.4 : 1.0,
       child: GestureDetector(
-        onTap: disabled ? null : onTap,
+        onTap: onTap,
         child: Stack(
           children: [
             Container(
