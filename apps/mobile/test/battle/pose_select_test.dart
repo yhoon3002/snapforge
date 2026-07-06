@@ -78,4 +78,22 @@ void main() {
       expect(b, isTrue); // floor(1)=홀수 → 같은 시각 다른 프레임
     });
   });
+
+  group('attackPoseOn (attack 포즈 스왑 판정)', () {
+    test('active && hasAttack → true', () {
+      expect(attackPoseOn(active: true, hasAttack: true), isTrue);
+    });
+
+    test('active만 → false(attack 아트 없음)', () {
+      expect(attackPoseOn(active: true, hasAttack: false), isFalse);
+    });
+
+    test('hasAttack만 → false(창 밖)', () {
+      expect(attackPoseOn(active: false, hasAttack: true), isFalse);
+    });
+
+    test('둘 다 false → false', () {
+      expect(attackPoseOn(active: false, hasAttack: false), isFalse);
+    });
+  });
 }

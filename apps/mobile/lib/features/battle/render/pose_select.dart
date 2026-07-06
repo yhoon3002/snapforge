@@ -20,3 +20,8 @@ bool walkFrameOn({
   if (!moving || !hasWalk || interval <= 0) return false;
   return ((elapsed / interval) + phaseOffset).floor().isOdd;
 }
+
+/// attack 포즈 스왑 판정: 공격 창(active) 안이고 attack 아트가 있을 때만(hasAttack).
+/// 순수 — attack 아트 없는 카드(preset/mock)는 항상 false → 기존 walk/idle 경로 불변.
+bool attackPoseOn({required bool active, required bool hasAttack}) =>
+    active && hasAttack;

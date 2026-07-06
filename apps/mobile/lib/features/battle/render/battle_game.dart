@@ -25,6 +25,8 @@ const double _kSwayPhase = 1.5708; // bob↔sway 위상차(π/2)
 const double _kMoveEps = 0.05; // 이동 판정 임계(틱당 논리 변위)
 const double _kWalkFrameInterval =
     0.18; // 2프레임 워크사이클 idle↔walk 교대 간격(초). 핫리로드 튜닝(0.12~0.25 권장)
+const double _kAttackPoseLungeScale =
+    0.4; // attack 포즈 표시 중 근접 strike 오프셋 축소(전신 스프라이트가 이미 공격 자세 → 잽 과장 완화)
 
 /// 2.5D 전투 렌더. 사다리꼴 퍼스펙티브 보드 + 그림자 깔린 아이콘 빌보드 +
 /// y 깊이 정렬. lunge/flash 유지. sim·BattleState 무변경(읽기 전용).
@@ -40,12 +42,14 @@ class BattleGame extends FlameGame {
   final List<_Projectile> _projectiles = []; // 구조물 발사 투사체
   final List<_Spark> _sparks = []; // 임팩트 스파크
   final Map<int, _Strike> _strikes = {}; // 근접 잽 모션(id별)
+  final Map<int, _AttackPose> _attackPose = {}; // attack 포즈 창(id별, 병종 무관·비구조물)
   final List<_DamageNumber> _damageNumbers = []; // 떠오르는 -X/+X
   final List<_Burst> _bursts = []; // explode 폭발 버스트
   final Map<int, double> _healAccum = {}; // 회복 누적(틱당 <1이라 누적해 +X 1회 표시)
   int _lastVfxTick = -1; // VFX 스폰을 sim 틱당 1회로 게이트(렌더 프레임 중복 방지)
   final Map<String, ui.Image> _artCache = {}; // cardId→스프라이트 1회 디코드(프레임당 디코드 금지)
   final Map<String, ui.Image> _walkCache = {}; // cardId→walk 스프라이트 1회 디코드
+  final Map<String, ui.Image> _attackCache = {}; // cardId→attack 스프라이트 1회 디코드
 
   /// 생성 스프라이트(artBytes)를 cardId당 1회 디코드해 캐시. draw는 read만.
   @override
@@ -70,6 +74,16 @@ class BattleGame extends FlameGame {
           // 손상 walk 1장이 전투 진입 막지 않게 — idle/아이콘 폴백
         }
       }
+      final abytes = c.attackArtBytes;
+      if (abytes != null) {
+        try {
+          final acodec = await ui.instantiateImageCodec(abytes);
+          final aframe = await acodec.getNextFrame();
+          _attackCache[c.id] = aframe.image;
+        } catch (_) {
+          // 손상 attack 1장이 전투 진입 막지 않게 — walk/idle 폴백
+        }
+      }
     }
   }
 
@@ -83,6 +97,10 @@ class BattleGame extends FlameGame {
       img.dispose();
     }
     _walkCache.clear();
+    for (final img in _attackCache.values) {
+      img.dispose();
+    }
+    _attackCache.clear();
     super.onRemove();
   }
 
@@ -121,6 +139,8 @@ class BattleGame extends FlameGame {
         final atk = snap[ev.attackerId] ?? prevSnap[ev.attackerId];
         if (atk == null) continue;
         final tgt = snap[ev.targetId] ?? prevSnap[ev.targetId];
+        // attack 포즈 창: 병종 무관(근접·원거리 공통), 구조물만 제외.
+        if (!atk.isStructure) _attackPose[ev.attackerId] = _AttackPose();
         if (firesProjectile(atk)) {
           if (tgt != null) {
             _projectiles.add(_Projectile(atk.pos.x, atk.pos.y, tgt.pos.x,
@@ -178,6 +198,10 @@ class BattleGame extends FlameGame {
     _strikes.removeWhere((_, st) {
       st.age += dt;
       return st.age >= _Strike.duration;
+    });
+    _attackPose.removeWhere((_, ap) {
+      ap.age += dt;
+      return ap.age >= _AttackPose.duration;
     });
     for (final n in _damageNumbers) {
       n.age += dt;
@@ -268,12 +292,22 @@ class BattleGame extends FlameGame {
     for (final e in drawn) {
       final p = positions[e.id]!;
       var lx = p.x, ly = p.y;
+      // card·attackArt·onAttackPose는 strike 오프셋(lunge 스케일)과 poseImg 둘 다에서
+      // 필요 → strike 적용보다 먼저 계산. attackArt 없는 카드(preset/mock)는
+      // onAttackPose 항상 false → 아래 lunge 스케일 ×1.0(불변), poseImg 기존 경로 유지.
+      final card = cardLookup[e.cardId];
+      final attackArt = card != null ? _attackCache[card.id] : null;
+      final ap = _attackPose[e.id];
+      final onAttackPose = attackPoseOn(
+          active: ap != null && ap.age / _AttackPose.duration < 0.5,
+          hasAttack: attackArt != null);
       // 근접 잽: 실제 발사 시 트리거된 strike만(쿨다운 사이 idle엔 정지). 약한 상시 lunge 폐기.
       final strike = _strikes[e.id];
       if (strike != null) {
         final off = _strikeCurve(strike.age / _Strike.duration);
-        lx += e.facing.x * off * 9; // 잽 크기(px, 논리)
-        ly += e.facing.y * off * 9;
+        final lungeScale = onAttackPose ? _kAttackPoseLungeScale : 1.0;
+        lx += e.facing.x * off * 9 * lungeScale; // 잽 크기(px, 논리)
+        ly += e.facing.y * off * 9 * lungeScale;
       }
       final ground = vp.logicalToScreen(Vec2(lx, ly));
       final sc = vp.scaleAt(ly);
@@ -281,7 +315,6 @@ class BattleGame extends FlameGame {
       _drawShadow(canvas, ground, r); // 그림자 지면 고정
       final color =
           damaged.contains(e.id) ? Colors.white : colorForElement(e.element);
-      final card = cardLookup[e.cardId];
       final art = card != null ? _artCache[card.id] : null;
 
       if (e.isStructure) {
@@ -326,7 +359,8 @@ class BattleGame extends FlameGame {
               _kSwayAmp *
               sc;
         }
-        final poseImg = onWalkFrame ? walkArt : (art ?? walkArt);
+        final poseImg =
+            onAttackPose ? attackArt : (onWalkFrame ? walkArt : (art ?? walkArt));
         if (poseImg != null) {
           final rect = FieldSpriteGeometry.spriteRect(ground, r,
               imgW: poseImg.width.toDouble(),
@@ -622,6 +656,13 @@ class _Spark {
 
 /// 렌더 전용 근접 잽 모션(windup→strike→recoil), 발사 시 트리거.
 class _Strike {
+  static const double duration = 0.26;
+  double age = 0;
+}
+
+/// 렌더 전용 attack 포즈 창(병종 무관 — 근접·원거리 공통). 발사 시 트리거,
+/// 만료 전 절반 구간만 attack 아트 표시(attackPoseOn 판정용).
+class _AttackPose {
   static const double duration = 0.26;
   double age = 0;
 }
