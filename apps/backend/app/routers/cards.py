@@ -104,11 +104,27 @@ async def get_pose(key: str, kind: str = "walk",
     if kind == "walk":
         status = item.walk_status or "none"
         sprite = item.walk_sprite_base64 if status == "ready" else None
-        return PosePayload(walkStatus=status, walkSpriteBase64=sprite)
+        return PosePayload(walkStatus=status, walkSpriteBase64=sprite,
+                           walkRetryCount=item.walk_retry_count or 0)
     # kind="attack": wire per-pose(attackStatus/attackSpriteBase64), walk_status 동형.
     status = item.attack_status or "none"
     sprite = item.attack_sprite_base64 if status == "ready" else None
-    return AttackPosePayload(attackStatus=status, attackSpriteBase64=sprite)
+    return AttackPosePayload(attackStatus=status, attackSpriteBase64=sprite,
+                             attackRetryCount=item.attack_retry_count or 0)
+
+
+@router.post("/pose/{key}/retry",
+            response_model=Union[WalkStatusResponse, AttackStatusResponse])
+async def retry_pose(key: str, background: BackgroundTasks, kind: str = "walk",
+                     session: AsyncSession = Depends(get_session)):
+    item = await repo.get_by_key(session, key)
+    if item is None:
+        raise HTTPException(status_code=404, detail="canonical_item 없음")
+    await repo.reset_pose(session, item, kind)                      # count=0·status=none
+    status = await pose_pipeline.request_pose(session, item, kind, background, utcnow())
+    if kind == "walk":
+        return WalkStatusResponse(walkStatus=status)
+    return AttackStatusResponse(attackStatus=status)
 
 
 @router.delete("/canonical/{key}", status_code=204)

@@ -20,19 +20,24 @@ logger = logging.getLogger(__name__)
 # Kontext dev 최대 지연(~16분) + 여유. pending이 이보다 오래면 서버死 추정 → 재킥.
 STALE_THRESHOLD = timedelta(minutes=20)
 
+# 실패 자동재킥 상한. 초과하면 auto-kick 중단 → 유저 [다시 시도] 대기.
+POSE_MAX_RETRIES = 3
+
 
 def decide_kick(status: Optional[str], requested_at: Optional[datetime],
-                now: datetime) -> bool:
-    """walk 생성을 (재)시작할지. idle 존재 가드는 호출측(request_walk).
-    ready=진행 불필요, fresh pending=진행중, stale pending=서버死 추정 재킥,
-    none/failed/미지=킥."""
+                now: datetime, retry_count: Optional[int]) -> bool:
+    """포즈 생성을 (재)시작할지. idle 존재 가드는 호출측(request_pose).
+    ready=불필요, fresh pending=진행중, stale pending=재킥,
+    failed=재시도 상한 미만이면 재킥·이상이면 중단, none/None=킥."""
     if status == WALK_READY:
         return False
+    if status == WALK_FAILED:
+        return (retry_count or 0) < POSE_MAX_RETRIES
     if status == WALK_PENDING:
         if requested_at is None:
-            return True  # 비정상 pending → 재킥
+            return True
         return (now - requested_at) >= STALE_THRESHOLD
-    return True  # none | failed | None | 미지값
+    return True  # none | None | 미지값
 
 
 async def _do_pose_generation(session, item, kind: str) -> None:
@@ -75,11 +80,12 @@ async def request_pose(session, item, kind: str, background: BackgroundTasks, no
         # *_requested_at은 DB에 naive로 저장되므로(TIMESTAMP WITHOUT TIME ZONE),
         # decide_kick의 뺄셈이 aware/naive를 섞지 않도록 여기서 미리 strip.
         now = now.replace(tzinfo=None)
-    status_c, _, req_c = repo._POSE_COLUMNS[kind]
+    status_c, _, req_c, retry_c = repo._POSE_COLUMNS[kind]
     status = getattr(item, status_c) or WALK_NONE
     if not item.sprite_base64:
         return status  # idle sprite 없음 → 킥 안 함
-    if not decide_kick(getattr(item, status_c), getattr(item, req_c), now):
+    if not decide_kick(getattr(item, status_c), getattr(item, req_c), now,
+                       getattr(item, retry_c)):
         return status
     await repo.set_pose_pending(session, item, kind, now)
     background.add_task(run_pose_generation, item.canonical_key, kind)

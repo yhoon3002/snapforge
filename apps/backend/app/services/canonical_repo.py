@@ -86,16 +86,16 @@ async def bump_capture(session: AsyncSession, item: CanonicalItem) -> None:
     await session.commit()
 
 
-# 포즈 종류(walk/attack) → (status·sprite·requested_at) 컬럼명 매핑. 멀티포즈 fast-follow
-# 공유 — set_pose_*/pose_pipeline.request_pose가 kind로 컬럼을 선택하는 데 사용.
+# 포즈 종류(walk/attack) → (status·sprite·requested_at·retry_count) 컬럼명 매핑.
+# 멀티포즈 fast-follow 공유 — set_pose_*/pose_pipeline.request_pose가 kind로 컬럼을 선택하는 데 사용.
 _POSE_COLUMNS = {
-    "walk":   ("walk_status", "walk_sprite_base64", "walk_requested_at"),
-    "attack": ("attack_status", "attack_sprite_base64", "attack_requested_at"),
+    "walk":   ("walk_status", "walk_sprite_base64", "walk_requested_at", "walk_retry_count"),
+    "attack": ("attack_status", "attack_sprite_base64", "attack_requested_at", "attack_retry_count"),
 }
 
 
 async def set_pose_pending(session: AsyncSession, item: CanonicalItem, kind: str, now) -> None:
-    status_c, _, req_c = _POSE_COLUMNS[kind]
+    status_c, _, req_c, _ = _POSE_COLUMNS[kind]
     setattr(item, status_c, "pending")
     # *_requested_at은 TIMESTAMP WITHOUT TIME ZONE(naive) — asyncpg는 tz-aware를
     # 거부하므로 created_at(card_to_values)과 같은 관례로 strip.
@@ -106,9 +106,13 @@ async def set_pose_pending(session: AsyncSession, item: CanonicalItem, kind: str
 
 async def set_pose_result(session: AsyncSession, item: CanonicalItem, kind: str,
                           sprite_b64, status: str) -> None:
-    status_c, sprite_c, _ = _POSE_COLUMNS[kind]
+    status_c, sprite_c, _, retry_c = _POSE_COLUMNS[kind]
     setattr(item, sprite_c, sprite_b64)
     setattr(item, status_c, status)
+    if status == "ready":
+        setattr(item, retry_c, 0)                              # 성공 → 카운트 리셋
+    elif status == "failed":
+        setattr(item, retry_c, (getattr(item, retry_c) or 0) + 1)  # 실패 → +1
     session.add(item)
     await session.commit()
 
@@ -122,3 +126,12 @@ async def set_walk_result(session: AsyncSession, item: CanonicalItem,
                           sprite_b64, status: str) -> None:
     """walk 전용 위임 래퍼(기존 시그니처 유지 — walk 테스트가 직접 호출)."""
     await set_pose_result(session, item, "walk", sprite_b64, status)
+
+
+async def reset_pose(session: AsyncSession, item: CanonicalItem, kind: str) -> None:
+    """유저 [다시 시도]: status=none·retry_count=0으로 되돌려 자동재킥 재개 준비."""
+    status_c, _, _, retry_c = _POSE_COLUMNS[kind]
+    setattr(item, status_c, "none")
+    setattr(item, retry_c, 0)
+    session.add(item)
+    await session.commit()

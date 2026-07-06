@@ -39,21 +39,25 @@ def test_generate_pose_404_when_missing(client, monkeypatch):
 
 def test_get_pose_ready_returns_sprite(client, monkeypatch):
     async def fake_get(session, key):
-        return SimpleNamespace(walk_status="ready", walk_sprite_base64="B64")
+        return SimpleNamespace(walk_status="ready", walk_sprite_base64="B64",
+                               walk_retry_count=None)
     monkeypatch.setattr(cards_mod.repo, "get_by_key", fake_get)
     r = client.get("/api/v1/cards/pose/banana")
     assert r.status_code == 200
     b = r.json()
     assert b["walkStatus"] == "ready" and b["walkSpriteBase64"] == "B64"
+    assert b["walkRetryCount"] == 0
 
 
 def test_get_pose_pending_no_sprite(client, monkeypatch):
     async def fake_get(session, key):
-        return SimpleNamespace(walk_status="pending", walk_sprite_base64="X")
+        return SimpleNamespace(walk_status="pending", walk_sprite_base64="X",
+                               walk_retry_count=2)
     monkeypatch.setattr(cards_mod.repo, "get_by_key", fake_get)
     r = client.get("/api/v1/cards/pose/banana")
     assert r.json()["walkStatus"] == "pending"
     assert r.json()["walkSpriteBase64"] is None  # ready 아닐 땐 안 내려줌
+    assert r.json()["walkRetryCount"] == 2
 
 
 # --- attack 포즈(fast-follow, T3) --------------------------------------------
@@ -76,20 +80,24 @@ def test_generate_pose_attack_kicks(client, monkeypatch):
 
 def test_get_pose_attack_ready_returns_sprite(client, monkeypatch):
     async def fake_get(session, key):
-        return SimpleNamespace(attack_status="ready", attack_sprite_base64="B64")
+        return SimpleNamespace(attack_status="ready", attack_sprite_base64="B64",
+                               attack_retry_count=None)
     monkeypatch.setattr(cards_mod.repo, "get_by_key", fake_get)
     r = client.get("/api/v1/cards/pose/banana", params={"kind": "attack"})
     assert r.status_code == 200
     b = r.json()
     assert b["attackStatus"] == "ready" and b["attackSpriteBase64"] == "B64"
+    assert b["attackRetryCount"] == 0
 
 
 def test_get_pose_attack_pending_no_sprite(client, monkeypatch):
     async def fake_get(session, key):
-        return SimpleNamespace(attack_status="pending", attack_sprite_base64="X")
+        return SimpleNamespace(attack_status="pending", attack_sprite_base64="X",
+                               attack_retry_count=1)
     monkeypatch.setattr(cards_mod.repo, "get_by_key", fake_get)
     r = client.get("/api/v1/cards/pose/banana", params={"kind": "attack"})
     assert r.status_code == 200
     b = r.json()
     assert b["attackStatus"] == "pending"
     assert b["attackSpriteBase64"] is None  # ready 아닐 땐 안 내려줌
+    assert b["attackRetryCount"] == 1
