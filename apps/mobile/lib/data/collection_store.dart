@@ -144,6 +144,13 @@ class CollectionStore extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// 촬영 카드 삭제(상세 [카드 삭제]): 목록에서 제거 + 로컬 파일 삭제(best-effort).
+  void removeCaptured(OwnedCard card) {
+    _cards.removeWhere((c) => c.id == card.id);
+    notifyListeners();
+    _repo?.removeCaptured(card.id).ignore();
+  }
 }
 
 final collectionStore = CollectionStore();

@@ -16,6 +16,13 @@ Uint8List? parsePoseSprite(Map<String, dynamic> j, String kind) {
   return s is String ? base64Decode(s) : null;
 }
 
+/// per-pose retryCount 파서(`'${kind}RetryCount'`). 없으면 0.
+int parsePoseRetryCount(Map<String, dynamic> j, String kind) =>
+    (j['${kind}RetryCount'] as num?)?.toInt() ?? 0;
+
+/// 실패 UI 임계(백엔드 POSE_MAX_RETRIES 미러). 이 이상 실패 + status=='failed'면 [다시 시도]/[삭제].
+const int kPoseFailRetryThreshold = 3;
+
 /// walk 전용 파서(하위호환, 필드명 무변경) — parsePose*(j, 'walk')에 위임.
 String parseWalkStatus(Map<String, dynamic> j) => parsePoseStatus(j, 'walk');
 
@@ -34,7 +41,17 @@ abstract class PoseClient {
   Future<Uint8List?> pollPose(String kind, String key); // GET pose → ready면 bytes
 }
 
-class HttpWalkPoseClient implements WalkPoseClient, PoseClient {
+/// 상세 화면 전용: 포즈 상태 조회 + 재시도. no-throw(조회 실패→null / 재시도 실패→무시).
+/// PoseClient(requestPose/pollPose)와 분리 — 기존 PoseClient fake를 안 깨기 위함.
+abstract class PoseStatusClient {
+  /// GET /pose?kind= → (status, retryCount). 네트워크/비200 → null(조회 불가). 절대 throw 안 함.
+  Future<({String status, int retryCount})?> fetchPoseStatus(String kind, String key);
+
+  /// POST /pose/{key}/retry?kind=. no-throw.
+  Future<void> retryPose(String kind, String key);
+}
+
+class HttpWalkPoseClient implements WalkPoseClient, PoseClient, PoseStatusClient {
   /// 일반화된 포즈 요청(kind=walk|attack…). POST body `{canonicalKey, kind}`
   /// (백엔드 `GeneratePoseInput.kind`, 기본 "walk").
   @override
@@ -74,4 +91,30 @@ class HttpWalkPoseClient implements WalkPoseClient, PoseClient {
   @override
   Future<Uint8List?> pollWalk(String canonicalKey) =>
       pollPose('walk', canonicalKey);
+
+  @override
+  Future<({String status, int retryCount})?> fetchPoseStatus(
+      String kind, String key) async {
+    try {
+      final r = await http
+          .get(Uri.parse('$kBackendBaseUrl/api/v1/cards/pose/$key?kind=$kind'))
+          .timeout(const Duration(seconds: 20));
+      if (r.statusCode != 200) return null; // 조회 불가 → null(⏳ 폴백)
+      final j = jsonDecode(r.body) as Map<String, dynamic>;
+      return (status: parsePoseStatus(j, kind), retryCount: parsePoseRetryCount(j, kind));
+    } catch (_) {
+      return null; // 오프라인/에러 → null, 절대 실패 UI 아님
+    }
+  }
+
+  @override
+  Future<void> retryPose(String kind, String key) async {
+    try {
+      await http
+          .post(Uri.parse('$kBackendBaseUrl/api/v1/cards/pose/$key/retry?kind=$kind'))
+          .timeout(const Duration(seconds: 20));
+    } catch (_) {
+      // no-throw
+    }
+  }
 }
