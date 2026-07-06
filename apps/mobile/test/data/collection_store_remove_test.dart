@@ -7,10 +7,10 @@ void main() {
   test('removeCaptured는 목록에서 카드 제거 + notify', () {
     final store = CollectionStore(); // repo null → 파일 미접촉
     final before = store.cards.length;
-    final c = OwnedCard(
+    const c = OwnedCard(
       id: 'del-me', name: 'x', element: CardElement.metal, rarity: CardRarity.common,
       icon: Icons.star, level: 1, attack: 25, health: 25, speed: 25, special: 25,
-      effectName: '', effectDesc: '', canonicalKey: 'k');
+      effectName: '', effectDesc: '', canonicalKey: ''); // 빈 key: 삭제 테스트는 canonicalKey 무관, ensurePose 네트워크 회피
     store.add(c);
     expect(store.cards.length, before + 1);
     var notified = false;
