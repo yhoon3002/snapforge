@@ -37,7 +37,9 @@ _POSE_COLUMNS = {
 }
 ```
 
-**설계 노트(글로벌 canonical 의미):** canonical_item은 전 유저 공유(글로벌)다. retry_count도 글로벌 = "이 아이템의 이 포즈 생성이 몇 번 실패했나"(생성 파이프라인의 속성이라 실제로 유저 무관하게 동일한 idle→동일 생성). [다시 시도]는 글로벌 카운트를 리셋해 재생성을 재개(모두에게 이득). **[카드 삭제]만 per-user**(유저의 OwnedCard 로컬 제거, 글로벌 canonical은 안 지움 — 타 유저는 재시도 시 성공할 수 있음). 이 비대칭은 의도적.
+**설계 노트(캐시 아키텍처의 일관 적용, 비대칭 아님):** 각 카운트는 **원인이 있는 곳**에 산다. 포즈 생성의 원인(idle 스프라이트 + Kontext)은 유저 무관하게 동일 → 실패도 유저 무관하게 동일 → 그래서 retry_count는 canonical(글로벌 생성물)에 위치. 반면 카드 소유는 per-user → [카드 삭제]는 collection(유저 소유)에 위치. 즉 canonical=글로벌 생성물 / collection=유저 소유라는 기존 캐시 아키텍처를 그대로 따른 것.
+- **유저 A의 [다시 시도] 성공 시 같은 물체의 다른 유저도 즉시 혜택**(글로벌 dedup의 자연 확장 — B가 나중에 같은 물체를 찍으면 이미 ready인 포즈를 캐시 히트).
+- **[카드 삭제]는 per-user**: 유저의 OwnedCard 로컬 제거(`<id>.walk/attack.png`), 글로벌 canonical은 미삭제 → 타 유저는 여전히 그 아이템으로 재시도·성공 가능.
 
 ### 클라 — 무변경
 `OwnedCard`는 필드 추가 없음. 편성 판정은 로컬 바이트(walkArtBytes/attackArtBytes)만 보는 기존 헬퍼로 충분. 실패 상태(status/retryCount)는 **상세 화면이 필요 시 서버에서 온디맨드 조회**(로컬 영속 상태 추가 안 함).
@@ -153,8 +155,9 @@ def decide_kick(status, requested_at, now, retry_count):
 ### 클라 — 실패 UI가 뜨는 화면·조건 (구체)
 **화면: `card_detail_screen.dart`(카드 상세).** 조건: 상세 진입 시, 로컬에 아직 없는 포즈(`poseReady(card, kind)==false`)에 한해 `GET /pose/{key}?kind=`로 `{status, retryCount}` 온디맨드 조회. 포즈별 행 렌더:
 - **`status=='ready'`이거나 로컬 바이트 있음** → `✓ 완료`.
-- **`status=='failed' && retryCount >= 3`** → `✗ 생성 실패` + **[다시 시도]** · **[카드 삭제]** 버튼.
+- **조회 성공 && `status=='failed' && retryCount >= 3`** → `✗ 생성 실패` + **[다시 시도]** · **[카드 삭제]** 버튼.
 - **그 외**(pending / failed<3 / none) → `⏳ 준비 중`(서버가 자동 재시도 중).
+- **⚠️ 조회 실패/오프라인(네트워크 에러·타임아웃·비200) → `⏳ 준비 중` 폴백.** 서버 상태를 모르는데 "생성 실패"를 띄우면 거짓이므로, **실패 UI([다시 시도]/[삭제])는 오직 조회가 성공해 `failed && retry>=3`를 확인했을 때만** 노출. 조회 불가는 로컬 판정(아직 미완성=⏳)을 그대로 유지. 즉 실패 UI는 서버 확증이 있을 때만, 그 외 모든 불확실은 ⏳로 수렴.
 
 **액션:**
 - **[다시 시도]** → `POST …/pose/{key}/retry?kind=` → 다시 `⏳ 준비 중`으로, 재폴/재조회.
@@ -162,7 +165,7 @@ def decide_kick(status, requested_at, now, retry_count):
 
 **타일(컬렉션·덱빌더)은 로컬 판정 유지:** 타일 뱃지는 계속 ⏳(=motionPending, 로컬)만 — pending·failed를 구분 안 함(둘 다 "아직 미완성"). 서버 의존 실패 UX는 **상세에만**(타일은 서버 호출 0 유지, 방금 머지된 "폴링0" 원칙 보존). failed 카드도 로컬 바이트 null → motionPending true → 덱 게이트에서 차단됨(일관).
 
-**클라 서비스(walk_pose_service.dart) 추가:** `fetchPoseStatus(kind, key) -> ({String status, int retryCount})`(GET, no-throw), `retryPose(kind, key)`(POST retry, no-throw). 기존 pollPose(bytes)·requestPose는 그대로.
+**클라 서비스(walk_pose_service.dart) 추가:** `fetchPoseStatus(kind, key) -> ({String status, int retryCount})?`(GET, **no-throw·nullable**: 네트워크 에러·타임아웃·비200 → **`null` 반환**, 상세 화면은 null을 "조회 불가"로 보고 ⏳ 폴백 — 절대 실패 UI 아님), `retryPose(kind, key)`(POST retry, no-throw). 기존 pollPose(bytes)·requestPose는 그대로.
 
 ---
 
@@ -181,7 +184,7 @@ def decide_kick(status, requested_at, now, retry_count):
 - **경계 1·5(순수):** `equipReady`(mock=true·완성=true·미완성=false), `pickerBlockReason`(selected→null·미완성→모션사유·가득→슬롯사유·예산초과→예산사유·우선순위). deck_builder 위젯 스모크(미완성 카드 회색·탭 스낵바·담기 거부).
 - **경계 2(순수+위젯):** `battleDeckFrom`(제외 카운트·kept 완성만·playable 임계), `kMinBattleDeckSize >= BattleConfig.handSize` 드리프트 가드. home_screen 스모크(제외>0 토스트·미달 차단·정상 진입) — deckStore 불변 확인.
 - **경계 4 백엔드:** `decide_kick`(failed<3→재킥·failed>=3→중단·ready→false·pending stale), set_pose_result(성공 리셋·실패 +1), retry 엔드포인트(리셋+재킥), 응답 retryCount 노출. **기존 decide_kick 테스트는 인자 추가로 갱신**(리팩터 아님·의도된 동작 변경).
-- **경계 4 클라:** card_detail 상태별 렌더(ready ✓ / failed>=3 액션 / 그외 ⏳), fetchPoseStatus·retryPose·removeCaptured 배선(fake 서비스).
+- **경계 4 클라:** card_detail 상태별 렌더(ready ✓ / 조회성공+failed>=3 액션 / 그외 ⏳ / **조회 실패(null)→⏳ 폴백·실패 UI 안 뜸**), fetchPoseStatus(성공·null)·retryPose·removeCaptured 배선(fake 서비스). 오프라인/에러 케이스에서 [다시 시도]/[삭제] 버튼 부재를 명시 단언.
 - **회귀:** 기존 배틀 골든/시뮬 전부 그린(입력 덱 불변 증명). `flutter test` + `DEBUG=false pytest` 전부.
 
 ## 비목표 (백로그)
