@@ -35,10 +35,26 @@ class HomeScreen extends StatelessWidget {
               const Spacer(),
               FilledButton.icon(
                 onPressed: () {
+                  final r = battleDeckFrom(deckStore.activeDeck);
+                  final messenger = ScaffoldMessenger.of(context);
+                  if (!r.playable) {
+                    messenger.showSnackBar(const SnackBar(
+                      content: Text(
+                          '준비 중 카드가 많아 전투를 시작할 수 없어요 (최소 $kMinBattleDeckSize장 필요)'),
+                      duration: Duration(seconds: 3),
+                    ));
+                    return;
+                  }
+                  if (r.excludedCount > 0) {
+                    messenger.showSnackBar(SnackBar(
+                      content: Text('준비 중 카드 ${r.excludedCount}장을 빼고 시작해요'),
+                      duration: const Duration(seconds: 2),
+                    ));
+                  }
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => BattleScreen(
-                        playerDeck: deckStore.activeDeck,
+                        playerDeck: r.kept, // 완성 카드만 — deckStore는 불변
                         seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
                       ),
                     ),
