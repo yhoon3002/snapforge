@@ -13,14 +13,17 @@ class CollectionStore extends ChangeNotifier {
   CollectionStore({
     CollectionRepository? repository,
     WalkPoseClient? walkClient,
+    PoseClient? attackClient,
     List<Duration>? pollSchedule,
   })  : _repo = repository,
         _walkClient = walkClient,
+        _attackClient = attackClient,
         _pollSchedule = pollSchedule ??
             const [Duration(seconds: 2), Duration(seconds: 6), Duration(seconds: 15)];
 
   CollectionRepository? _repo;
   WalkPoseClient? _walkClient;
+  PoseClient? _attackClient;
   final List<Duration> _pollSchedule; // 수집 세션 내 몇 회 폴(미완료→다음 세션 init 재개)
   // 동시 호출 dedup: "kind:id"별 in-flight Future 공유(중복 호출자도 동일 완료를 기다림).
   final Map<String, Future<void>> _poseInFlight = {};
@@ -46,6 +49,7 @@ class CollectionStore extends ChangeNotifier {
       notifyListeners();
       for (final c in captured) {
         if (c.walkArtBytes == null) ensurePose('walk', c); // fire-and-forget 재개
+        if (c.attackArtBytes == null) ensurePose('attack', c);
       }
     } catch (e, st) {
       debugPrint('CollectionStore.init failed (mock-only this session): $e\n$st');
@@ -57,6 +61,7 @@ class CollectionStore extends ChangeNotifier {
     notifyListeners();
     _repo?.addCaptured(card).ignore(); // best-effort 영속 (오류 삼킴)
     ensurePose('walk', card); // walk 백그라운드 생성 발사(비블로킹)
+    ensurePose('attack', card); // attack 백그라운드 생성 발사(비블로킹)
   }
 
   /// walk 포즈 요청 → 상한 폴링 → ready면 로컬 저장·카드 갱신·notify.
@@ -78,10 +83,10 @@ class CollectionStore extends ChangeNotifier {
     return future;
   }
 
-  /// kind별로 이미 포즈 아트가 있는지(있으면 재요청 스킵). walk만 실존 필드;
-  /// TODO(T5): 'attack' — OwnedCard.attackArtBytes 필드 추가 시 분기 추가.
+  /// kind별로 이미 포즈 아트가 있는지(있으면 재요청 스킵).
   bool _hasPose(String kind, OwnedCard card) {
     if (kind == 'walk') return card.walkArtBytes != null;
+    if (kind == 'attack') return card.attackArtBytes != null;
     return false;
   }
 
@@ -103,11 +108,19 @@ class CollectionStore extends ChangeNotifier {
         }
         return;
       }
-      // TODO(T5): kind == 'attack' — attack 지원 클라이언트가 필요(예:
-      // HttpWalkPoseClient.requestPose('attack', ...)/pollPose('attack', ...) 제네릭
-      // 메서드를 노출하는 별도 주입 가능한 클라이언트 타입 + 생성자 파라미터). walk 경로는
-      // 위에서처럼 _walkClient 그대로 두고, attack은 그 클라이언트를 통해 동일한 폴링
-      // 루프를 수행 + _applyPose('attack', card.id, bytes) 호출.
+      if (kind == 'attack') {
+        _attackClient ??= HttpWalkPoseClient();
+        await _attackClient!.requestPose('attack', card.canonicalKey);
+        for (final delay in _pollSchedule) {
+          await Future<void>.delayed(delay);
+          final bytes = await _attackClient!.pollPose('attack', card.canonicalKey);
+          if (bytes != null) {
+            _applyPose(kind, card.id, bytes);
+            return;
+          }
+        }
+        return;
+      }
     } catch (_) {
       // no-throw: 다음 세션 init에서 재개
     } finally {
@@ -121,9 +134,14 @@ class CollectionStore extends ChangeNotifier {
     if (kind == 'walk') {
       _cards[i] = _cards[i].copyWith(walkArtBytes: bytes);
       _repo?.addWalk(id, bytes).ignore();
+    } else if (kind == 'attack') {
+      _cards[i] = _cards[i].copyWith(attackArtBytes: bytes);
+      // CollectionRepository 인터페이스엔 addWalk만 있음(기존 walk 테스트의 최소 fake가
+      // 안 깨지게 인터페이스 자체는 무변경) — attack 저장은 LocalCollectionRepository
+      // 구체타입에서만(있으면) 수행. fake repo 주입 테스트는 이 저장을 스킵(best-effort).
+      final r = _repo;
+      if (r is LocalCollectionRepository) r.addPose('attack', id, bytes).ignore();
     }
-    // TODO(T5): kind == 'attack' — OwnedCard.attackArtBytes copyWith +
-    // LocalCollectionRepository.addPose('attack', id, bytes) 저장.
     notifyListeners();
   }
 }

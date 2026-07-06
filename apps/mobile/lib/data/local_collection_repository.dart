@@ -43,8 +43,7 @@ class LocalCollectionRepository implements CollectionRepository {
       }
       final metas = (root['cards'] as List);
       final out = <OwnedCard>[];
-      // kind별 포즈 하이드레이트 자리 — 지금은 walk만(OwnedCard.attackArtBytes 필드가
-      // 생기면 T5가 _poseFile(id, 'attack')로 같은 패턴 확장).
+      // kind별 포즈 하이드레이트: walk + attack — 같은 <id>.<kind>.png 패턴.
       for (final m in metas) {
         try {
           final map = m as Map<String, dynamic>;
@@ -55,7 +54,11 @@ class LocalCollectionRepository implements CollectionRepository {
           Uint8List? walk;
           final wf = _poseFile(id, 'walk');
           if (wf.existsSync()) walk = await wf.readAsBytes();
-          out.add(OwnedCard.fromJson(map, artBytes: art, walkArtBytes: walk));
+          Uint8List? attackArt;
+          final af = _poseFile(id, 'attack');
+          if (af.existsSync()) attackArt = await af.readAsBytes();
+          out.add(OwnedCard.fromJson(map,
+              artBytes: art, walkArtBytes: walk, attackArtBytes: attackArt));
         } catch (_) {
           continue; // 개별 항목 손상 → 스킵, 나머지 계속 로드
         }
@@ -96,6 +99,8 @@ class LocalCollectionRepository implements CollectionRepository {
       if (imgf.existsSync()) await imgf.delete();
       final wf = _walkFile(id);
       if (wf.existsSync()) await wf.delete();
+      final af = _poseFile(id, 'attack');
+      if (af.existsSync()) await af.delete();
       await _writeJson();
     });
   }
@@ -118,8 +123,10 @@ class LocalCollectionRepository implements CollectionRepository {
       if (kind == 'walk') {
         final i = _cache!.indexWhere((c) => c.id == id);
         if (i >= 0) _cache![i] = _cache![i].copyWith(walkArtBytes: bytes);
+      } else if (kind == 'attack') {
+        final i = _cache!.indexWhere((c) => c.id == id);
+        if (i >= 0) _cache![i] = _cache![i].copyWith(attackArtBytes: bytes);
       }
-      // TODO(T5): kind == 'attack' — OwnedCard.attackArtBytes 필드 추가 후 캐시 갱신 분기.
     });
   }
 

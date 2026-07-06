@@ -141,4 +141,41 @@ void main() {
     expect(loaded.length, 1);
     expect(loaded.first.id, 'ok-card');
   });
+
+  test('attack round-trip: addPose(attack) 후 load가 attackArtBytes 하이드레이트', () async {
+    final repo = LocalCollectionRepository(dir);
+    await repo.addCaptured(_card('gen-4', art: Uint8List.fromList([4])));
+    final atk = Uint8List.fromList([10, 11, 12]);
+    await repo.addPose('attack', 'gen-4', atk);
+    final loaded = await LocalCollectionRepository(dir).loadCaptured();
+    expect(loaded.single.attackArtBytes, atk);
+    expect(loaded.single.artBytes, Uint8List.fromList([4])); // idle 무변경
+  });
+
+  test('회귀: attack 없는 카드는 attackArtBytes null (idle/walk 경로 무변경)', () async {
+    final repo = LocalCollectionRepository(dir);
+    await repo.addCaptured(_card('gen-5', art: Uint8List.fromList([5])));
+    final loaded = await LocalCollectionRepository(dir).loadCaptured();
+    expect(loaded.single.attackArtBytes, isNull);
+    expect(loaded.single.artBytes, Uint8List.fromList([5]));
+  });
+
+  test('walk와 attack 둘 다 독립적으로 하이드레이트', () async {
+    final repo = LocalCollectionRepository(dir);
+    await repo.addCaptured(_card('gen-6', art: Uint8List.fromList([6])));
+    await repo.addWalk('gen-6', Uint8List.fromList([61]));
+    await repo.addPose('attack', 'gen-6', Uint8List.fromList([62]));
+    final loaded = await LocalCollectionRepository(dir).loadCaptured();
+    expect(loaded.single.walkArtBytes, Uint8List.fromList([61]));
+    expect(loaded.single.attackArtBytes, Uint8List.fromList([62]));
+  });
+
+  test('removeCaptured가 attack 파일도 삭제', () async {
+    final repo = LocalCollectionRepository(dir);
+    await repo.addCaptured(_card('gen-7', art: Uint8List.fromList([7])));
+    await repo.addPose('attack', 'gen-7', Uint8List.fromList([9]));
+    expect(File('${dir.path}/collection_images/gen-7.attack.png').existsSync(), isTrue);
+    await repo.removeCaptured('gen-7');
+    expect(File('${dir.path}/collection_images/gen-7.attack.png').existsSync(), isFalse);
+  });
 }

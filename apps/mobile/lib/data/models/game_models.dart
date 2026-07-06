@@ -184,6 +184,7 @@ class OwnedCard {
   final EffectId effect; // 시뮬 효과 ability(사이클 C)
   final Uint8List? artBytes; // 생성 스프라이트(null→icon 폴백)
   final Uint8List? walkArtBytes; // 걷기 포즈(C, null→idle+bob/sway 폴백)
+  final Uint8List? attackArtBytes; // 공격 포즈(fast-follow, null→idle/walk 폴백)
   final String canonicalKey; // 서버 canonical_item 슬러그(미래 dedup/서버스왑 키; 지금 dedup 미구현)
   final AttackType attackType; // 병종(사거리 확장 v1). 기본 melee — 가산 축.
   const OwnedCard({
@@ -202,6 +203,7 @@ class OwnedCard {
     this.effect = EffectId.none,
     this.artBytes,
     this.walkArtBytes,
+    this.attackArtBytes,
     this.canonicalKey = '',
     this.attackType = AttackType.melee,
   });
@@ -209,13 +211,16 @@ class OwnedCard {
   /// 스탯 파생 덱 코스트(1–9). rarity는 코스메틱 전용.
   int get deckCost => costFromStats(attack, health, speed, special, effect);
 
-  /// walk 포즈 세팅용(set-only; walk는 지우지 않음). 나머지 필드 보존.
-  OwnedCard copyWith({Uint8List? walkArtBytes, AttackType? attackType}) => OwnedCard(
+  /// 포즈(walk/attack) 세팅용(set-only; 지우지 않음). 나머지 필드 보존.
+  OwnedCard copyWith(
+          {Uint8List? walkArtBytes, Uint8List? attackArtBytes, AttackType? attackType}) =>
+      OwnedCard(
         id: id, name: name, element: element, rarity: rarity, icon: icon,
         level: level, attack: attack, health: health, speed: speed,
         special: special, effectName: effectName, effectDesc: effectDesc,
         effect: effect, artBytes: artBytes, canonicalKey: canonicalKey,
         walkArtBytes: walkArtBytes ?? this.walkArtBytes,
+        attackArtBytes: attackArtBytes ?? this.attackArtBytes,
         attackType: attackType ?? this.attackType,
       );
 
@@ -238,7 +243,8 @@ class OwnedCard {
       };
 
   /// 메타 + (선택)이미지 바이트 → OwnedCard. enum은 이름 매칭(unknown→기본값).
-  factory OwnedCard.fromJson(Map<String, dynamic> j, {Uint8List? artBytes, Uint8List? walkArtBytes}) =>
+  factory OwnedCard.fromJson(Map<String, dynamic> j,
+          {Uint8List? artBytes, Uint8List? walkArtBytes, Uint8List? attackArtBytes}) =>
       OwnedCard(
         id: j['id'] as String,
         name: j['name'] as String? ?? '',
@@ -257,6 +263,7 @@ class OwnedCard {
         attackType: _enumByName(AttackType.values, j['attackType'], AttackType.melee),
         artBytes: artBytes,
         walkArtBytes: walkArtBytes,
+        attackArtBytes: attackArtBytes,
       );
 }
 

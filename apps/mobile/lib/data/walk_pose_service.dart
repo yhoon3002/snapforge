@@ -27,9 +27,17 @@ abstract class WalkPoseClient {
   Future<Uint8List?> pollWalk(String canonicalKey); // GET pose → ready면 bytes
 }
 
-class HttpWalkPoseClient implements WalkPoseClient {
+/// 일반화된 kind별(walk|attack…) 포즈 클라이언트. attack 등 신규 kind는 이 인터페이스로
+/// 주입/fake(WalkPoseClient는 walk 전용 시그니처라 그대로 유지 — 기존 walk 테스트 pin).
+abstract class PoseClient {
+  Future<String> requestPose(String kind, String key); // POST generate-pose → status
+  Future<Uint8List?> pollPose(String kind, String key); // GET pose → ready면 bytes
+}
+
+class HttpWalkPoseClient implements WalkPoseClient, PoseClient {
   /// 일반화된 포즈 요청(kind=walk|attack…). POST body `{canonicalKey, kind}`
   /// (백엔드 `GeneratePoseInput.kind`, 기본 "walk").
+  @override
   Future<String> requestPose(String kind, String canonicalKey) async {
     try {
       final r = await http
@@ -45,6 +53,7 @@ class HttpWalkPoseClient implements WalkPoseClient {
   }
 
   /// 일반화된 포즈 폴링(kind=walk|attack…). GET `?kind=`(백엔드 `get_pose` 기본 "walk").
+  @override
   Future<Uint8List?> pollPose(String kind, String canonicalKey) async {
     try {
       final r = await http
