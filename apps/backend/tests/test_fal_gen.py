@@ -115,6 +115,10 @@ def test_walk_args_kontext_params():
 
 
 def test_walk_instr_mentions_identity_and_walking():
-    # 정체성 보존 + 걷기 포즈 지시(spike 검증 프롬프트).
+    # S3 전환(2026-07-07): 크리처-어휘 → object-어휘. "the object walking on its small
+    # limbs" + 생물화 금지 가드(spike에서 포즈 생물반전 억제 검증). 의도된 갱신.
     assert "identical" in WALK_INSTR
     assert "walking" in WALK_INSTR
+    assert "object silhouette" in WALK_INSTR
+    assert "small limbs" in WALK_INSTR
+    assert "biological" in WALK_INSTR

@@ -149,17 +149,19 @@ async def _seed_attack(session, attack_type: str):
 
 
 async def test_pose_instr_attack_melee_wording():
-    """_pose_instr(직접 단위 테스트) — melee는 정체성 보존 + 근접 돌진 문구."""
+    """S3 전환 — melee: object-정체성 보존(생물화 금지) + 근접 돌진 문구."""
     instr = fal_gen._pose_instr("attack", "melee")
     assert "identical" in instr
     assert "melee" in instr and "lunging" in instr
+    assert "object silhouette" in instr and "biological" in instr and "small limbs" in instr
 
 
 async def test_pose_instr_attack_ranged_wording():
-    """_pose_instr(직접 단위 테스트) — ranged는 정체성 보존 + 원거리 발사 문구."""
+    """S3 전환 — ranged: object-정체성 보존(생물화 금지) + 원거리 발사 문구."""
     instr = fal_gen._pose_instr("attack", "ranged")
     assert "identical" in instr
     assert "ranged" in instr and "firing" in instr
+    assert "object silhouette" in instr and "biological" in instr and "small limbs" in instr
 
 
 async def test_attack_pose_melee_prompt_and_cache(session, monkeypatch):

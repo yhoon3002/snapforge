@@ -143,22 +143,25 @@ async def generate(canonical_key: str | None, description: str | None, *,
 KONTEXT_MODEL = "fal-ai/flux-kontext/dev"
 # spike 검증(2026-07-02): 3형태×3seed 정체성 보존 + 걷기 성공.
 WALK_INSTR = (
-    "Keep this creature identical — same body shape, colors, face, and style. "
-    "Change only the pose to a clear walking pose, mid-stride, legs apart. "
-    "Plain background."
+    "Keep this object-creature identical — same object silhouette, exact shape, "
+    "proportions, colors, and face. Do NOT make it more biological or animal-like. "
+    "Change only the pose: the object walking on its small limbs, mid-stride, "
+    "legs apart. Plain background."
 )
 
-# attack 포즈(fast-follow, T3): 병종(attack_type)별 프롬프트. WALK_INSTR과 같은
-# "정체성 보존 preamble + 포즈 지시" 구조 — Kontext 정체성 보존 검증(spike)과 동일 계열.
+# attack 포즈: 병종(attack_type)별. WALK_INSTR과 같은 object-정체성 보존 preamble(생물화
+# 금지) + 포즈 지시. spike(2026-07-07)에서 생물반전 억제 검증된 object-어휘 계열.
 ATTACK_MELEE_INSTR = (
-    "Keep this creature identical — same body shape, colors, face, and style, "
-    "same creature identity. Change only the pose: mid-attack, lunging forward with "
-    "a melee strike, aggressive pose. Plain background."
+    "Keep this object-creature identical — same object silhouette, exact shape, "
+    "proportions, colors, and face. Do NOT make it more biological or animal-like. "
+    "Change only the pose: mid-attack, lunging forward with a melee strike on its "
+    "small limbs, aggressive. Plain background."
 )
 ATTACK_RANGED_INSTR = (
-    "Keep this creature identical — same body shape, colors, face, and style, "
-    "same creature identity. Change only the pose: mid-attack, firing/projecting a "
-    "ranged attack forward, aiming pose. Plain background."
+    "Keep this object-creature identical — same object silhouette, exact shape, "
+    "proportions, colors, and face. Do NOT make it more biological or animal-like. "
+    "Change only the pose: mid-attack, firing/projecting a ranged attack forward on "
+    "its small limbs, aiming. Plain background."
 )
 
 
