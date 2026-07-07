@@ -17,14 +17,26 @@ def test_body_template_phrasing():
 
 
 def test_themed_template_phrasing():
+    # S3 스타일 전환(2026-07-07, 의도된 무회귀 갱신):
+    # "monster themed after X" → "the X itself brought to life, retaining silhouette".
+    # 크리처-테마 → 물체-정체성. 스칼라 전투력·예산·타입상성 무관.
     p = build_creature_prompt("banana", "yellow banana", model="sdxl", tmpl="themed")
-    assert "themed after" in p
+    assert "brought to life" in p
+    assert "silhouette" in p
+    assert "themed after" not in p
 
 
-@pytest.mark.parametrize("tmpl", ["body", "themed"])
-def test_flux_appends_positive_guard(tmpl):
-    p = build_creature_prompt("banana", "yellow banana", model="flux", tmpl=tmpl)
-    assert "not a lifeless plain inanimate object" in p   # POSITIVE_GUARD
+def test_flux_body_appends_positive_guard():
+    # body(크리처-바디 스타일)는 flux에서 POSITIVE_GUARD 부착 유지.
+    p = build_creature_prompt("banana", "yellow banana", model="flux", tmpl="body")
+    assert "not a lifeless plain inanimate object" in p
+
+
+def test_flux_themed_omits_positive_guard():
+    # S3 전환(방식 b, 사용자 승인): themed(S3)는 flux에서도 guard 생략 — spike 조건(가드
+    # 없음)과 일치. "living creature character" 가드가 물체-실루엣 보존을 희석하지 않도록.
+    p = build_creature_prompt("banana", "yellow banana", model="flux", tmpl="themed")
+    assert "not a lifeless plain inanimate object" not in p
 
 
 def test_sdxl_has_no_positive_guard():

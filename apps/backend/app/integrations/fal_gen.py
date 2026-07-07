@@ -42,13 +42,17 @@ _BODY_NO_DESC = (
     "centered full body, plain background"
 )
 _THEMED = (
-    "an original monster character, cute mascot with a face, big eyes, "
-    "arms and legs, themed after a {object} ({description}), stylized fantasy game art, "
+    "the {object} ({description}) itself brought to life as a character — "
+    "retaining its original silhouette, exact shape and proportions, "
+    "adding only expressive eyes, a small mouth and minimal tiny limbs, "
+    "in the style of a Pixar object character, stylized game art, "
     "centered full body, plain background"
 )
 _THEMED_NO_DESC = (
-    "an original monster character, cute mascot with a face, big "
-    "eyes, arms and legs, themed after a {object}, stylized fantasy game art, "
+    "the {object} itself brought to life as a character — "
+    "retaining its original silhouette, exact shape and proportions, "
+    "adding only expressive eyes, a small mouth and minimal tiny limbs, "
+    "in the style of a Pixar object character, stylized game art, "
     "centered full body, plain background"
 )
 TEMPLATES = {
@@ -74,6 +78,9 @@ POSITIVE_GUARD = (
     "inanimate object; a single subject only; clean plain background; no text or watermark"
 )
 GENERIC_OBJECT = "object"
+# S3 전환(방식 b): themed(물체-정체성) 경로는 자체 문구가 강해 POSITIVE_GUARD 생략 —
+# spike 조건(가드 없음)과 일치, "living creature" 가드가 물체-실루엣 보존을 희석하지 않도록.
+_GUARDLESS_TMPLS = frozenset({"themed"})
 # ──────────────────────────────────────────────────────────────────
 
 _UNSAFE = re.compile(r"[{}\x00-\x1f]")
@@ -94,7 +101,7 @@ def build_creature_prompt(canonical_key: str | None, description: str | None,
     desc = _safe(description)
     with_desc, no_desc = TEMPLATES[tmpl]
     prompt = (with_desc if desc else no_desc).format(object=obj, description=desc)
-    if not MODELS[model].supports_negative:   # Flux 등: 회피를 positive로
+    if not MODELS[model].supports_negative and tmpl not in _GUARDLESS_TMPLS:   # Flux 등: 회피를 positive로 (themed=S3는 생략)
         prompt = f"{prompt}; {POSITIVE_GUARD}"
     return prompt
 
