@@ -80,13 +80,16 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
 
 async def _generate_sprite(canonical_key: str, description: str, *,
                            model: str = DEFAULT_MODEL, tmpl: str = DEFAULT_TMPL,
-                           guidance: float | None = DEFAULT_GUIDANCE) -> tuple:
+                           guidance: float | None = DEFAULT_GUIDANCE,
+                           geometry: str | None = None,
+                           temperament: str | None = None) -> tuple:
     """라벨 t2i → (sprite_base64|None, degraded, cacheable, seed). 사진 rung 없음."""
     g = guidance if guidance is not None else "default"
     for attempt in range(_T2I_RETRIES + 1):
         try:
             gen = await generate(canonical_key, description, seed=attempt,
-                                 model=model, tmpl=tmpl, guidance=guidance)
+                                 model=model, tmpl=tmpl, guidance=guidance,
+                                 geometry=geometry, temperament=temperament)
         except Exception:
             logger.exception("generate_art: t2i attempt %d FAILED (fal error)", attempt)
             continue
@@ -117,10 +120,14 @@ async def generate_art(session, photo_bytes: bytes, recognition: dict, *,
                        guidance: float | None = DEFAULT_GUIDANCE) -> dict:
     key = canonical_slug(str(recognition.get("canonicalKey", "")))
     description = str(recognition.get("description", ""))
+    typical_shape = str(recognition.get("typicalShape", "")) or None
+    temperament = recognition.get("temperament")
     sprite_b64, degraded, cacheable, seed = await _generate_sprite(
-        key, description, model=model, tmpl=tmpl, guidance=guidance)
+        key, description, model=model, tmpl=tmpl, guidance=guidance,
+        geometry=typical_shape, temperament=temperament)
     card = dict(recognition)
     card["spriteBase64"] = sprite_b64
+    # card_to_values가 card["typicalShape"]/card["temperament"]를 저장(dict(recognition)에 이미 포함)
     logger.info("generate_art: done key=%s model=%s tmpl=%s guidance=%s seed=%s "
                 "degraded=%s cacheable=%s force=%s", key or "-", model, tmpl,
                 guidance if guidance is not None else "default", seed, degraded,

@@ -55,15 +55,32 @@ _THEMED_NO_DESC = (
     "in the style of a Pixar object character, stylized game art, "
     "centered full body, plain background"
 )
+# monster(R3/R4 검증·기본): 물체 형태(typicalShape)가 실루엣 지배 + 성격 레지스터(temperament).
+# {geometry} 있으면 괄호로 형태 명시, 없으면 생략. {temperament}=레지스터 문구.
+_MONSTER = (
+    "{temperament}; its whole body and silhouette ARE a {object} ({geometry}), the "
+    "{object}'s shape dominating the entire silhouette, with a characterful face, eyes and "
+    "small limbs; appealing stylized collectible creature game art, a single cute-cool "
+    "character, NOT a gory horror demon, no excessive gore or flames; centered full body, "
+    "plain background"
+)
+_MONSTER_NO_GEO = (
+    "{temperament}; its whole body and silhouette ARE a {object}, the {object}'s shape "
+    "dominating the entire silhouette, with a characterful face, eyes and small limbs; "
+    "appealing stylized collectible creature game art, a single cute-cool character, NOT a "
+    "gory horror demon, no excessive gore or flames; centered full body, plain background"
+)
 TEMPLATES = {
     "body": (_BODY, _BODY_NO_DESC),
     "themed": (_THEMED, _THEMED_NO_DESC),
+    "monster": (_MONSTER, _MONSTER_NO_GEO),
 }
 
 # 기기 A/B 승자(2026-06-24): flux × themed × guidance 3.5 = 가장 크리처다움 → 새 기본값.
+# monster(R3/R4 검증)는 물체 형태(typicalShape)+성격(temperament) 레지스터로 차별성 강화 → 새 기본.
 # 노브(model·tmpl·guidance 쿼리 파라미터)는 유지 — 다른 물체 재튜닝용. 재튜닝 시 여기만 갱신.
 DEFAULT_MODEL = "flux"
-DEFAULT_TMPL = "themed"
+DEFAULT_TMPL = "monster"          # R4 검증 스타일 = 기본
 DEFAULT_GUIDANCE = 3.5
 
 # fast-sdxl는 negative로 회피. Flux는 negative 무시 → 회피를 positive로 부착.
@@ -80,7 +97,19 @@ POSITIVE_GUARD = (
 GENERIC_OBJECT = "object"
 # S3 전환(방식 b): themed(물체-정체성) 경로는 자체 문구가 강해 POSITIVE_GUARD 생략 —
 # spike 조건(가드 없음)과 일치, "living creature" 가드가 물체-실루엣 보존을 희석하지 않도록.
-_GUARDLESS_TMPLS = frozenset({"themed"})
+# monster는 자체 anti-demon 가드("NOT a gory horror demon, ...")를 템플릿에 내장 → 생략.
+_GUARDLESS_TMPLS = frozenset({"themed", "monster"})
+
+# temperament → 레지스터 문구. dark/good=R4 검증(락). cool=provisional(중립 재정의·머지 전 미니스파이크).
+_TEMPERAMENT_PHRASES = {
+    "dark": "a sleek sinister dark-type collectible monster, menacing and cool but appealing, "
+            "like a ghost or dark-type Pokemon",
+    "cool": "a calm, cool, composed collectible creature-monster, sturdy and balanced, "
+            "neither cute nor scary",
+    "good": "a bright, friendly, good-natured collectible creature, cute-cool with big "
+            "expressive eyes, like a cheerful starter Pokemon",
+}
+DEFAULT_TEMPERAMENT = "cool"
 # ──────────────────────────────────────────────────────────────────
 
 _UNSAFE = re.compile(r"[{}\x00-\x1f]")
@@ -94,23 +123,33 @@ def _safe(s: str | None) -> str:
 
 
 def build_creature_prompt(canonical_key: str | None, description: str | None,
-                          *, model: str = "sdxl", tmpl: str = "body") -> str:
-    """model/tmpl은 MODELS/TEMPLATES의 키여야 함(엔드포인트가 400으로 검증;
-    아니면 KeyError)."""
+                          *, model: str = "sdxl", tmpl: str = "body",
+                          geometry: str | None = None,
+                          temperament: str | None = None) -> str:
+    """model/tmpl은 MODELS/TEMPLATES 키여야 함(엔드포인트가 400 검증).
+    monster 템플릿만 geometry(typicalShape)/temperament(레지스터) 사용; body/themed는 무시."""
     obj = _safe(canonical_key).replace("_", " ").strip() or GENERIC_OBJECT
-    desc = _safe(description)
-    with_desc, no_desc = TEMPLATES[tmpl]
-    prompt = (with_desc if desc else no_desc).format(object=obj, description=desc)
-    if not MODELS[model].supports_negative and tmpl not in _GUARDLESS_TMPLS:   # Flux 등: 회피를 positive로 (themed=S3는 생략)
+    if tmpl == "monster":
+        geo = _safe(geometry)
+        phrase = _TEMPERAMENT_PHRASES.get(temperament, _TEMPERAMENT_PHRASES[DEFAULT_TEMPERAMENT])
+        with_geo, no_geo = TEMPLATES["monster"]
+        prompt = (with_geo if geo else no_geo).format(object=obj, geometry=geo, temperament=phrase)
+    else:
+        desc = _safe(description)
+        with_desc, no_desc = TEMPLATES[tmpl]
+        prompt = (with_desc if desc else no_desc).format(object=obj, description=desc)
+    if not MODELS[model].supports_negative and tmpl not in _GUARDLESS_TMPLS:   # Flux 등: 회피를 positive로 (themed=S3·monster는 자체 가드라 생략)
         prompt = f"{prompt}; {POSITIVE_GUARD}"
     return prompt
 
 
 def _build_args(canonical_key: str | None, description: str | None, *, seed: int,
-                model: str, tmpl: str, guidance: float | None) -> dict:
+                model: str, tmpl: str, guidance: float | None,
+                geometry: str | None = None, temperament: str | None = None) -> dict:
     spec = MODELS[model]
     args: dict = {
-        "prompt": build_creature_prompt(canonical_key, description, model=model, tmpl=tmpl),
+        "prompt": build_creature_prompt(canonical_key, description, model=model, tmpl=tmpl,
+                                        geometry=geometry, temperament=temperament),
         "image_size": IMAGE_SIZE,
         "num_inference_steps": spec.steps,
         "seed": seed,
@@ -124,13 +163,15 @@ def _build_args(canonical_key: str | None, description: str | None, *, seed: int
 
 async def generate(canonical_key: str | None, description: str | None, *,
                    seed: int = 0, model: str = "sdxl", tmpl: str = "body",
-                   guidance: float | None = None) -> bytes:
+                   guidance: float | None = None,
+                   geometry: str | None = None, temperament: str | None = None) -> bytes:
     import fal_client  # 지연 임포트
 
     handler = await fal_client.submit_async(
         MODELS[model].model_id,
         arguments=_build_args(canonical_key, description, seed=seed, model=model,
-                              tmpl=tmpl, guidance=guidance),
+                              tmpl=tmpl, guidance=guidance,
+                              geometry=geometry, temperament=temperament),
     )
     result = await handler.get()
     img_url = result["images"][0]["url"]

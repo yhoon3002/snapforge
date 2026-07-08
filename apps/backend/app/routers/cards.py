@@ -72,8 +72,10 @@ async def generate_art_endpoint(response: Response, photo: UploadFile = File(...
         logger.exception("generate-art failed")
         raise HTTPException(status_code=502, detail="art generation failed") from None
     g_str = "default" if guidance is None else str(guidance)
+    tshape = recog.get("typicalShape") or ""
     response.headers["X-Gen-Config"] = (
-        f"model={model};tmpl={tmpl};guidance={g_str};seed={out.get('seed', 0)}")
+        f"model={model};tmpl={tmpl};guidance={g_str};seed={out.get('seed', 0)};"
+        f"temperament={recog.get('temperament','cool')};geometry={'y' if tshape else 'n'}")
     return CardPayload(**out["card"])
 
 

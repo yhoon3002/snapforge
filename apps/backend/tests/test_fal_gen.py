@@ -1,6 +1,6 @@
 import pytest
 
-from app.integrations.fal_gen import MODELS, TEMPLATES, WALK_INSTR, _build_args, _safe, _walk_args, build_creature_prompt
+from app.integrations.fal_gen import DEFAULT_TMPL, MODELS, TEMPLATES, WALK_INSTR, _build_args, _safe, _walk_args, build_creature_prompt
 
 
 @pytest.mark.parametrize("model", ["sdxl", "flux"])
@@ -49,10 +49,35 @@ def test_flux_no_desc_has_no_empty_parens():
     assert "()" not in p
 
 
-def test_registry_keys():
-    # 화이트리스트 경보: 키 추가 시 엔드포인트 검증·관련 테스트도 함께 갱신.
-    assert set(MODELS) == {"sdxl", "flux"}
-    assert set(TEMPLATES) == {"body", "themed"}
+def test_monster_template_injects_object_geometry_temperament():
+    p = build_creature_prompt("sports_drink", "a sports drink",
+                              model="flux", tmpl="monster",
+                              geometry="a tall cylindrical bottle with a screw cap",
+                              temperament="dark")
+    assert "sports drink" in p
+    assert "a tall cylindrical bottle with a screw cap" in p    # 지오메트리 주입
+    assert "dark-type" in p                                     # dark 레지스터 문구
+    assert "{" not in p and "}" not in p
+
+
+def test_monster_no_geometry_fallback_no_empty_parens():
+    p = build_creature_prompt("banana", "", model="flux", tmpl="monster",
+                              geometry="", temperament="good")
+    assert "banana" in p
+    assert "()" not in p          # 지오메트리 없으면 빈 괄호 금지
+    assert "starter Pokemon" in p # good 레지스터
+
+
+def test_monster_temperament_defaults_when_none():
+    p = build_creature_prompt("mug", "", model="flux", tmpl="monster",
+                              geometry="", temperament=None)
+    # None → DEFAULT_TEMPERAMENT("cool") 레지스터
+    assert "cool" in p.lower()
+
+
+def test_registry_keys_include_monster():
+    assert set(TEMPLATES) == {"body", "themed", "monster"}
+    assert DEFAULT_TMPL == "monster"
 
 
 def test_creature_prompt_injects_object_and_description():

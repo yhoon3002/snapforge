@@ -88,7 +88,9 @@ def test_generate_art_forwards_query_params(monkeypatch):
         assert r.status_code == 200
         assert captured == {"force": True, "model": "flux", "tmpl": "themed",
                             "guidance": 5.0}
-        assert r.headers["X-Gen-Config"] == "model=flux;tmpl=themed;guidance=5.0;seed=0"
+        # T4: X-Gen-Config가 temperament/geometry-유무 echo(디버깅)도 부착.
+        assert r.headers["X-Gen-Config"] == (
+            "model=flux;tmpl=themed;guidance=5.0;seed=0;temperament=cool;geometry=n")
     finally:
         app.dependency_overrides.clear()
 
@@ -107,8 +109,10 @@ def test_generate_art_default_header(monkeypatch):
                    files={"photo": ("p.jpg", b"\xff\xd8x", "image/jpeg")},
                    data={"recognition": json.dumps(recog)})
         assert r.status_code == 200
-        # 기기 A/B 승자: 쿼리 없는 기본 호출은 flux/themed/3.5.
-        assert r.headers["X-Gen-Config"] == "model=flux;tmpl=themed;guidance=3.5;seed=0"
+        # 기기 A/B 승자(1차) → R4 검증(2차): 쿼리 없는 기본 호출은 flux/monster/3.5.
+        # T4: X-Gen-Config가 temperament/geometry-유무 echo(디버깅)도 부착.
+        assert r.headers["X-Gen-Config"] == (
+            "model=flux;tmpl=monster;guidance=3.5;seed=0;temperament=cool;geometry=n")
     finally:
         app.dependency_overrides.clear()
 

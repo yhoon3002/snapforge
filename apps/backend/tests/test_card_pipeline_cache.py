@@ -192,7 +192,7 @@ async def test_generate_art_forwards_model_tmpl_guidance(monkeypatch):
     captured = {}
 
     async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
-                            guidance=None):
+                            guidance=None, geometry=None, temperament=None):
         captured.update(model=model, tmpl=tmpl, guidance=guidance)
         return b"x"  # 무효 바이트(재시도해도 kwargs는 캡처됨)
 
@@ -205,13 +205,13 @@ async def test_generate_art_forwards_model_tmpl_guidance(monkeypatch):
     assert "seed" in out
 
 
-async def test_generate_art_defaults_flux_themed(monkeypatch):
-    # 기기 A/B 승자: 쿼리 없는 기본 호출은 flux/themed/3.5로 가야 함.
+async def test_generate_art_defaults_flux_monster(monkeypatch):
+    # 기기 A/B 승자(1차) → R4 검증(2차): 쿼리 없는 기본 호출은 flux/monster/3.5로 가야 함.
     _patch(monkeypatch)
     captured = {}
 
     async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
-                            guidance=None):
+                            guidance=None, geometry=None, temperament=None):
         captured.update(model=model, tmpl=tmpl, guidance=guidance)
         return b"x"
 
@@ -219,5 +219,53 @@ async def test_generate_art_defaults_flux_themed(monkeypatch):
     monkeypatch.setattr(cp, "generate", fake_generate)
     out = await cp.generate_art(None, b"p",
                                 {**_RECOG, "canonicalKey": "banana", "description": "x"})
-    assert captured == {"model": "flux", "tmpl": "themed", "guidance": 3.5}
+    assert captured == {"model": "flux", "tmpl": "monster", "guidance": 3.5}
     assert "seed" in out   # 헤더용 seed 반환
+
+
+async def test_generate_art_threads_geometry_temperament_to_generate(monkeypatch):
+    # T4: recognition의 typicalShape/temperament가 generate()의 geometry/temperament로 전달.
+    _patch(monkeypatch)
+    captured = {}
+
+    async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
+                            guidance=None, geometry=None, temperament=None):
+        captured.update(geometry=geometry, temperament=temperament)
+        return b"x"
+
+    monkeypatch.setattr(cp, "generate", fake_generate)
+    recog = {**_RECOG, "canonicalKey": "banana", "description": "x",
+             "typicalShape": "a tall cylindrical bottle with a screw cap",
+             "temperament": "dark"}
+    await cp.generate_art(None, b"p", recog)
+    assert captured == {"geometry": "a tall cylindrical bottle with a screw cap",
+                        "temperament": "dark"}
+
+
+async def test_generate_art_no_typical_shape_forwards_none_geometry(monkeypatch):
+    # typicalShape 없음(빈 문자열/누락) → geometry=None(빈 괄호 방어는 fal_gen 책임).
+    _patch(monkeypatch)
+    captured = {}
+
+    async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
+                            guidance=None, geometry=None, temperament=None):
+        captured.update(geometry=geometry)
+        return b"x"
+
+    monkeypatch.setattr(cp, "generate", fake_generate)
+    await cp.generate_art(None, b"p",
+                          {**_RECOG, "canonicalKey": "banana", "description": "x"})
+    assert captured == {"geometry": None}
+
+
+async def test_generate_art_stores_typical_shape_temperament_roundtrip(monkeypatch):
+    # 캐시 저장 왕복: generate_art가 만든 card가 그대로 repo.upsert에 실려야 함(T2 소비).
+    from tests.test_sprite_validate import _varied_rgba
+    repo = _patch(monkeypatch, gen=_varied_rgba(0.5), rembg=_varied_rgba(0.4))
+    recog = {**_RECOG, "canonicalKey": "banana",
+             "typicalShape": "a tall cylindrical bottle with a screw cap",
+             "temperament": "dark"}
+    await cp.generate_art(None, b"p", recog)
+    vals = repo.upserted[-1]
+    assert vals["typical_shape"] == "a tall cylindrical bottle with a screw cap"
+    assert vals["temperament"] == "dark"
