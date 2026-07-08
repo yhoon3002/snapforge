@@ -45,6 +45,34 @@ def test_recognition_input_dict_feeds_card_to_values_ranged():
 
 
 @pytest.mark.asyncio
+async def test_recognize_extracts_typical_shape_and_temperament(monkeypatch):
+    """recognize()가 draft의 typicalShape/temperament를 핸드오프 dict로 실어 나른다."""
+    from tests.test_card_pipeline_cache import _patch
+
+    claude_draft = {**_CARD, "canonical_key": "bow", "description": "a bow",
+                    "typicalShape": "a tall cylindrical bottle body",
+                    "temperament": "dark"}
+    _patch(monkeypatch, claude=claude_draft)
+
+    out = await cp.recognize(None, b"p", "image/jpeg")
+    assert out["typicalShape"] == "a tall cylindrical bottle body"
+    assert out["temperament"] == "dark"
+
+
+@pytest.mark.asyncio
+async def test_recognize_temperament_defaults_when_missing(monkeypatch):
+    """draft에 typicalShape/temperament가 없으면 안전 기본값(description 선례)."""
+    from tests.test_card_pipeline_cache import _patch
+
+    claude_draft = {**_CARD, "canonical_key": "bow", "description": "a bow"}
+    _patch(monkeypatch, claude=claude_draft)
+
+    out = await cp.recognize(None, b"p", "image/jpeg")
+    assert out["temperament"] == "cool"
+    assert out["typicalShape"] == ""
+
+
+@pytest.mark.asyncio
 async def test_full_miss_to_generate_art_preserves_ranged(monkeypatch):
     """recognize(MISS) → 클라 RecognitionInput 왕복 → generate_art 전체 경로."""
     from tests.test_card_pipeline_cache import _patch

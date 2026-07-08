@@ -8,7 +8,7 @@ from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form,
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.models.canonical_item import utcnow
+from app.models.canonical_item import DEFAULT_TEMPERAMENT, utcnow
 from app.schemas.card import (AttackPosePayload, AttackStatusResponse,
                               CardPayload, GeneratePoseInput, PosePayload,
                               RecognitionInput, RecognizeResponse,
@@ -39,6 +39,8 @@ async def recognize_endpoint(photo: UploadFile = File(...), force: bool = False,
                              card=CardPayload(**card) if card else None,
                              canonicalKey=out.get("canonicalKey", ""),
                              description=out.get("description", ""),
+                             typicalShape=out.get("typicalShape", ""),
+                             temperament=out.get("temperament", DEFAULT_TEMPERAMENT),
                              message=out.get("message"))
 
 

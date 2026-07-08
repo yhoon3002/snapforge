@@ -8,6 +8,8 @@ from app.integrations.claude_card import draft_card_from_photo
 from app.integrations.fal_bg import remove_background
 from app.integrations.fal_gen import (DEFAULT_GUIDANCE, DEFAULT_MODEL,
                                        DEFAULT_TMPL, generate)
+from app.integrations.fal_gen import _safe as _safe_text  # 프롬프트 살균 재사용
+from app.models.canonical_item import DEFAULT_TEMPERAMENT, TEMPERAMENTS
 from app.services import canonical_repo as repo
 from app.services.canonical_key import canonical_slug
 from app.services.card_normalize import normalize_card
@@ -29,9 +31,14 @@ def _recog_from_card(card: dict) -> dict:
     return {k: card[k] for k in _RECOG_KEYS}
 
 
+def _coerce_temperament(t) -> str:
+    return t if t in TEMPERAMENTS else DEFAULT_TEMPERAMENT
+
+
 def _retake(msg: str) -> dict:
     return {"status": "retake", "card": None, "canonicalKey": "",
-            "description": "", "message": msg}
+            "description": "", "typicalShape": "", "temperament": DEFAULT_TEMPERAMENT,
+            "message": msg}
 
 
 async def recognize(session, photo_bytes: bytes, media_type: str, *,
@@ -52,6 +59,8 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
     card = normalize_card(draft)
     key = canonical_slug(str(draft.get("canonical_key", "")))
     description = str(draft.get("description", ""))
+    typical_shape = _safe_text(str(draft.get("typicalShape", "")))
+    temperament = _coerce_temperament(draft.get("temperament"))
     if not key:   # 라벨 없음 → 생성 앵커·캐시키 부재 → 사진 아니라 retake
         logger.info("recognize: retake (no canonical_key)")
         return _retake(_RETAKE_UNIDENTIFIED)
@@ -61,10 +70,12 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
             await repo.bump_capture(session, item)
             logger.info("recognize: HIT key=%s", key)
             return {"status": "hit", "card": repo.item_to_card(item),
-                    "canonicalKey": key, "description": description}
+                    "canonicalKey": key, "description": description,
+                    "typicalShape": typical_shape, "temperament": temperament}
     logger.info("recognize: MISS key=%s", key)
     return {"status": "miss", "card": _recog_from_card(card),
-            "canonicalKey": key, "description": description}
+            "canonicalKey": key, "description": description,
+            "typicalShape": typical_shape, "temperament": temperament}
 
 
 async def _generate_sprite(canonical_key: str, description: str, *,

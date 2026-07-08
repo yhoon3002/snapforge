@@ -24,7 +24,14 @@ _PROMPT = (
     '사실 묘사, 판타지 금지", '
     '"canonical_key": "lowercase english singular common noun for the GENERAL object category — '
     'ignore flavor/brand/color/model/variant (애플민트향 치약→toothpaste NOT apple_mint_toothpaste; '
-    '빨간 머그컵→coffee_mug). underscores, no plural"}\n'
+    '빨간 머그컵→coffee_mug). underscores, no plural", '
+    '"typicalShape": "short ENGLISH description of the CATEGORY-TYPICAL geometry/form of the '
+    'object — its overall shape, main parts and materials, ignore brand/color/model '
+    '(e.g. \\"a tall cylindrical bottle with a screw cap and a wraparound label\\", '
+    '\\"a soft rectangular pouch with a flip lid and a wipe sheet\\"). 형태만, 판타지 금지", '
+    '"temperament": "one of dark|cool|good — the creature personality suggested by the '
+    'object itself (sharp/dangerous→dark, soft/cozy/cute→good, functional/neutral→cool). '
+    '물체의 본래 성격에서 판정하고 한쪽으로 쏠리지 말 것(도감처럼 범위 있게)"}\n'
     "스탯 4축은 합 100 근처로(서버가 재정규화). 물체의 의미에 맞는 원소·효과. "
     "effect는 반드시 네 값 중 하나. "
     "canonical_key·description은 **범주 레벨**(같은 종류 물체=같은 카드 — 모든 치약=toothpaste): "
@@ -34,6 +41,8 @@ _PROMPT = (
     "어떤 한 값으로도 몰지 말 것(healAura로도 none으로도 쏠리지 말고 물체대로). "
     "rarity는 물체의 일상적 발견 희귀성으로 추정(전투·스탯·효과 무관·코스메틱): "
     "흔한 생활용품=common, 전문 장비=rare, 앤티크/악기=epic, 매우 희귀/유일=legendary. "
+    "typicalShape는 카테고리 전형 형태(개체 아님). temperament는 물체 성격 힌트(코스메틱·전투 무관): "
+    "날카롭/위험=dark, 포근/귀엽/식물=good, 도구/중립=cool. dark/good/cool 어느 하나로 몰지 말 것. "
     "attackType은 기본 근접(melee). 명백히 발사/투척/분사/빔과 연관된 물체만 원거리(ranged) "
     "— 크리처로 해석하되 원거리 남발 금지. "
     "중요: name은 판타지 표시명(물체마다 멋지게), canonical_key는 판타지 금지·"
@@ -46,6 +55,7 @@ FALLBACK_DRAFT = {
     "name": "수수께끼 물체", "element": "metal",
     "attack": 25, "health": 25, "speed": 25, "special": 25, "effect": "none",
     "rarity": "common", "description": "", "attackType": ATTACK_MELEE,
+    "typicalShape": "", "temperament": "cool",
 }
 
 
