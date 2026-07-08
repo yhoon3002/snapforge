@@ -26,7 +26,7 @@ MODELS = {
 }
 
 # {object}=canonical_key(슬러그→공백), {description}=Claude 영어 묘사.
-# body(1차): 물체를 *살아있는 크리처의 바디*로. themed(2차): 크리처=주어, 물체=테마.
+# body(1차): 물체를 *살아있는 크리처의 바디*로. themed(S3): 물체 자체가 주어(살아난 캐릭터)·원형 실루엣 유지.
 _BODY = (
     "an original creature character with a cute face, big expressive eyes, "
     "little arms and legs, animated mascot, brought to life; "
