@@ -205,8 +205,8 @@ async def test_generate_art_forwards_model_tmpl_guidance(monkeypatch):
     assert "seed" in out
 
 
-async def test_generate_art_defaults_flux_monster(monkeypatch):
-    # 기기 A/B 승자(1차) → R4 검증(2차): 쿼리 없는 기본 호출은 flux/monster/3.5로 가야 함.
+async def test_generate_art_defaults_flux_themed(monkeypatch):
+    # 기기 A/B 승자: 쿼리 없는 기본 호출은 flux/themed/3.5로 가야 함(monster 플립은 후속 단계).
     _patch(monkeypatch)
     captured = {}
 
@@ -219,7 +219,7 @@ async def test_generate_art_defaults_flux_monster(monkeypatch):
     monkeypatch.setattr(cp, "generate", fake_generate)
     out = await cp.generate_art(None, b"p",
                                 {**_RECOG, "canonicalKey": "banana", "description": "x"})
-    assert captured == {"model": "flux", "tmpl": "monster", "guidance": 3.5}
+    assert captured == {"model": "flux", "tmpl": "themed", "guidance": 3.5}
     assert "seed" in out   # 헤더용 seed 반환
 
 

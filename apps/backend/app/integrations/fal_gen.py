@@ -76,11 +76,12 @@ TEMPLATES = {
     "monster": (_MONSTER, _MONSTER_NO_GEO),
 }
 
-# 기기 A/B 승자(2026-06-24): flux × themed × guidance 3.5 = 가장 크리처다움 → 새 기본값.
-# monster(R3/R4 검증)는 물체 형태(typicalShape)+성격(temperament) 레지스터로 차별성 강화 → 새 기본.
+# 기기 A/B 승자(2026-06-24): flux × themed × guidance 3.5 = 가장 크리처다움 → 기본값.
+# monster(R3/R4 검증)는 물체 형태(typicalShape)+성격(temperament) 레지스터로 차별성 강화 —
+# 배관(템플릿·threading) 완료, 단계적 롤아웃(sequencing B)으로 LIVE 기본 전환은 보류(후속에서 플립).
 # 노브(model·tmpl·guidance 쿼리 파라미터)는 유지 — 다른 물체 재튜닝용. 재튜닝 시 여기만 갱신.
 DEFAULT_MODEL = "flux"
-DEFAULT_TMPL = "monster"          # R4 검증 스타일 = 기본
+DEFAULT_TMPL = "themed"           # 기본(플립 보류) — monster는 노브로 사용 가능
 DEFAULT_GUIDANCE = 3.5
 
 # fast-sdxl는 negative로 회피. Flux는 negative 무시 → 회피를 positive로 부착.
