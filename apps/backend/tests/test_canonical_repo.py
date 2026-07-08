@@ -69,3 +69,26 @@ async def test_force_preserves_capture_and_created_at(session):
     assert got.capture_count == 2      # 보존
     assert got.created_at == created    # 보존
     assert got.degraded is True         # 갱신
+
+
+async def test_typical_shape_temperament_roundtrip(session):
+    card = {"name": "n", "element": "metal", "attack": 25, "health": 25,
+            "speed": 25, "special": 25, "effect": "none", "rarity": "common",
+            "typicalShape": "a tall cylindrical bottle body, a screw cap",
+            "temperament": "dark"}
+    vals = repo.card_to_values(card, key="k1", source_b64="s", degraded=False)
+    assert vals["typical_shape"] == "a tall cylindrical bottle body, a screw cap"
+    assert vals["temperament"] == "dark"
+    assert "typical_shape" in repo._UPSERT_COLS and "temperament" in repo._UPSERT_COLS
+    item = await repo.upsert(session, values=vals, force=False)
+    back = repo.item_to_card(item)
+    assert back["typicalShape"] == "a tall cylindrical bottle body, a screw cap"
+    assert back["temperament"] == "dark"
+
+
+async def test_temperament_coerce_default_when_missing(session):
+    card = {"name": "n", "element": "metal", "attack": 25, "health": 25,
+            "speed": 25, "special": 25, "effect": "none", "rarity": "common"}
+    vals = repo.card_to_values(card, key="k2", source_b64="s", degraded=False)
+    assert vals["temperament"] == "cool"   # DEFAULT_TEMPERAMENT
+    assert vals["typical_shape"] is None
