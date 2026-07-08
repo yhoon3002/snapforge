@@ -82,6 +82,12 @@ class CanonicalItem(SQLModel, table=True):
     walk_retry_count: Optional[int] = Field(default=None, nullable=True)
     attack_retry_count: Optional[int] = Field(default=None, nullable=True)
 
+    # 크리처 정체성/성격(순수 코스메틱, 아트 프롬프트 전용). nullable·None≡기본값.
+    # typical_shape = 카테고리 전형 지오메트리 문구(R3: 비아이코닉 물체 인식 해결).
+    # temperament = 성격 레지스터(R4: 물체별 dark/cool/good 범위). 스탯·dedup·canonical_key 무관.
+    typical_shape: Optional[str] = Field(default=None, nullable=True)
+    temperament: Optional[str] = Field(default=None, nullable=True)  # None ≡ DEFAULT_TEMPERAMENT
+
     # 관계
     effect: Optional["Effect"] = Relationship(back_populates="items")
     discoverer: Optional["User"] = Relationship(back_populates="discovered_items")
@@ -101,3 +107,7 @@ ATTACK_RANGED = "ranged"
 # 포즈 종류 상수(멀티포즈 walk/attack 공유 식별자). pose_pipeline 등에서 참조.
 POSE_WALK = "walk"
 POSE_ATTACK = "attack"
+
+# temperament 값(평문 str; None ≡ DEFAULT_TEMPERAMENT). 아트 성격 레지스터(코스메틱).
+TEMPERAMENTS = ("dark", "cool", "good")
+DEFAULT_TEMPERAMENT = "cool"

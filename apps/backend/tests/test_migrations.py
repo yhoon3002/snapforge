@@ -92,6 +92,20 @@ async def test_retry_count_columns_present(session):
     }
 
 
+async def test_typical_shape_temperament_columns_present(session):
+    """6번째 마이그레이션: canonical_item에 typical_shape/temperament 2컬럼이 생성됐는지(전부 nullable)."""
+    conn = await session.connection()
+    rows = await conn.execute(text(
+        "SELECT column_name, is_nullable FROM information_schema.columns "
+        "WHERE table_name='canonical_item' AND column_name IN "
+        "('typical_shape', 'temperament')"))
+    cols = {r[0]: r[1] for r in rows}
+    assert cols == {
+        "typical_shape": "YES",
+        "temperament": "YES",
+    }
+
+
 async def test_add_column_preserves_existing_data(session):
     """데이터 보존 실증: 기존 행이 있는 테이블에 add_column(마이그레이션 연산)해도
     행이 보존된다(drop+create가 아니라 ALTER). deck_cost 사건 재발 불가의 증명."""
