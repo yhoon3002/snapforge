@@ -41,6 +41,7 @@ async def recognize_endpoint(photo: UploadFile = File(...), force: bool = False,
                              description=out.get("description", ""),
                              typicalShape=out.get("typicalShape", ""),
                              temperament=out.get("temperament", DEFAULT_TEMPERAMENT),
+                             geometryStyle=out.get("geometryStyle", ""),
                              message=out.get("message"))
 
 
@@ -75,7 +76,8 @@ async def generate_art_endpoint(response: Response, photo: UploadFile = File(...
     tshape = recog.get("typicalShape") or ""
     response.headers["X-Gen-Config"] = (
         f"model={model};tmpl={tmpl};guidance={g_str};seed={out.get('seed', 0)};"
-        f"temperament={recog.get('temperament','cool')};geometry={'y' if tshape else 'n'}")
+        f"temperament={recog.get('temperament','cool')};geometry={'y' if tshape else 'n'}"
+        f";geometryStyle={recog.get('geometryStyle','') or 'n'}")
     return CardPayload(**out["card"])
 
 

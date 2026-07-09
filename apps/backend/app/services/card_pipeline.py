@@ -38,7 +38,7 @@ def _coerce_temperament(t) -> str:
 def _retake(msg: str) -> dict:
     return {"status": "retake", "card": None, "canonicalKey": "",
             "description": "", "typicalShape": "", "temperament": DEFAULT_TEMPERAMENT,
-            "message": msg}
+            "geometryStyle": "", "message": msg}
 
 
 async def recognize(session, photo_bytes: bytes, media_type: str, *,
@@ -61,6 +61,8 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
     description = str(draft.get("description", ""))
     typical_shape = _safe_text(str(draft.get("typicalShape", "")))
     temperament = _coerce_temperament(draft.get("temperament"))
+    from app.services.canonical_repo import _coerce_geometry_style
+    geometry_style = _coerce_geometry_style(draft.get("geometryStyle")) or ""
     if not key:   # 라벨 없음 → 생성 앵커·캐시키 부재 → 사진 아니라 retake
         logger.info("recognize: retake (no canonical_key)")
         return _retake(_RETAKE_UNIDENTIFIED)
@@ -71,11 +73,13 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
             logger.info("recognize: HIT key=%s", key)
             return {"status": "hit", "card": repo.item_to_card(item),
                     "canonicalKey": key, "description": description,
-                    "typicalShape": typical_shape, "temperament": temperament}
+                    "typicalShape": typical_shape, "temperament": temperament,
+                    "geometryStyle": geometry_style}
     logger.info("recognize: MISS key=%s", key)
     return {"status": "miss", "card": _recog_from_card(card),
             "canonicalKey": key, "description": description,
-            "typicalShape": typical_shape, "temperament": temperament}
+            "typicalShape": typical_shape, "temperament": temperament,
+            "geometryStyle": geometry_style}
 
 
 async def _generate_sprite(canonical_key: str, description: str, *,

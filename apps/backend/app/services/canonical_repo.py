@@ -9,7 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.canonical_item import ATTACK_MELEE, CanonicalItem, DEFAULT_TEMPERAMENT, TEMPERAMENTS
+from app.models.canonical_item import (ATTACK_MELEE, CanonicalItem,
+    DEFAULT_TEMPERAMENT, GEOMETRY_STYLES, TEMPERAMENTS)
 from app.models.enums import ElementType, Rarity
 
 _UPSERT_COLS = (
@@ -17,13 +18,18 @@ _UPSERT_COLS = (
     "base_attack", "base_health", "base_speed", "base_special",
     "canonical_key", "effect_key", "attack_type",
     "sprite_base64", "source_image_base64", "category", "degraded",
-    "typical_shape", "temperament",
+    "typical_shape", "temperament", "geometry_style",
 )
 
 
 def _coerce_temperament(t) -> str:
     """미상/None/비허용 → DEFAULT. enum 방어(평문 str 컬럼이라 값 검증은 여기)."""
     return t if t in TEMPERAMENTS else DEFAULT_TEMPERAMENT
+
+
+def _coerce_geometry_style(v) -> Optional[str]:
+    """화이트리스트 외/None → None(코스메틱·미상 신호)."""
+    return v if v in GEOMETRY_STYLES else None
 
 
 def card_to_values(card: dict, *, key: str, source_b64: Optional[str],
@@ -44,6 +50,7 @@ def card_to_values(card: dict, *, key: str, source_b64: Optional[str],
         "created_at": datetime.now(timezone.utc).replace(tzinfo=None),
         "typical_shape": card.get("typicalShape") or None,
         "temperament": _coerce_temperament(card.get("temperament")),
+        "geometry_style": _coerce_geometry_style(card.get("geometryStyle")),
     }
 
 
@@ -58,6 +65,7 @@ def item_to_card(item: CanonicalItem) -> dict:
         "spriteBase64": item.sprite_base64,
         "typicalShape": item.typical_shape or "",
         "temperament": item.temperament or DEFAULT_TEMPERAMENT,
+        "geometryStyle": item.geometry_style or "",
     }
 
 

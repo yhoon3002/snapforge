@@ -25,6 +25,7 @@ class RecognizeResponse(BaseModel):
     description: str = ""                 # 아트 생성용 영어 묘사(generate-art 핸드오프)
     typicalShape: str = ""               # 카테고리 전형 지오메트리(코스메틱, generate-art 핸드오프)
     temperament: str = DEFAULT_TEMPERAMENT            # 크리처 성격 레지스터(코스메틱, generate-art 핸드오프)
+    geometryStyle: str = ""               # geometryStyle 레버(코스메틱)
     message: Optional[str] = None        # retake 안내문
 
 
@@ -42,6 +43,7 @@ class RecognitionInput(BaseModel):
     description: str = ""
     typicalShape: str = ""               # 카테고리 전형 지오메트리(코스메틱)
     temperament: str = DEFAULT_TEMPERAMENT            # 크리처 성격 레지스터(코스메틱)
+    geometryStyle: str = ""               # geometryStyle 레버(코스메틱)
 
 
 class GeneratePoseInput(BaseModel):

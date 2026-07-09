@@ -92,3 +92,15 @@ async def test_temperament_coerce_default_when_missing(session):
     vals = repo.card_to_values(card, key="k2", source_b64="s", degraded=False)
     assert vals["temperament"] == "cool"   # DEFAULT_TEMPERAMENT
     assert vals["typical_shape"] is None
+
+
+def test_geometry_style_roundtrip():
+    from app.services.canonical_repo import card_to_values, _coerce_geometry_style
+    vals = card_to_values({"name":"x","element":"metal","attack":25,"health":25,
+        "speed":25,"special":25,"effect":"none","rarity":"common",
+        "geometryStyle":"part_mapping"}, key="k", source_b64=None, degraded=False)
+    assert vals["geometry_style"] == "part_mapping"
+    assert _coerce_geometry_style("bogus") is None
+    assert _coerce_geometry_style("shape_description") == "shape_description"
+    assert "geometry_style" in __import__("app.services.canonical_repo",
+        fromlist=["_UPSERT_COLS"])._UPSERT_COLS

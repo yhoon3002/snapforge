@@ -90,7 +90,8 @@ def test_generate_art_forwards_query_params(monkeypatch):
                             "guidance": 5.0}
         # T4: X-Gen-Config가 temperament/geometry-유무 echo(디버깅)도 부착.
         assert r.headers["X-Gen-Config"] == (
-            "model=flux;tmpl=themed;guidance=5.0;seed=0;temperament=cool;geometry=n")
+            "model=flux;tmpl=themed;guidance=5.0;seed=0;temperament=cool;geometry=n"
+            ";geometryStyle=n")
     finally:
         app.dependency_overrides.clear()
 
@@ -112,7 +113,8 @@ def test_generate_art_default_header(monkeypatch):
         # 기기 A/B 승자: 쿼리 없는 기본 호출은 flux/themed/3.5(monster 플립은 후속 단계).
         # T4: X-Gen-Config가 temperament/geometry-유무 echo(디버깅)도 부착.
         assert r.headers["X-Gen-Config"] == (
-            "model=flux;tmpl=themed;guidance=3.5;seed=0;temperament=cool;geometry=n")
+            "model=flux;tmpl=themed;guidance=3.5;seed=0;temperament=cool;geometry=n"
+            ";geometryStyle=n")
     finally:
         app.dependency_overrides.clear()
 
