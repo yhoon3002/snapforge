@@ -10,6 +10,6 @@ out_*.png
 real_out_*.png
 recog*.json
 
-# 멀티포즈 일관성 spike(버려질 실험 + 산출물, 커밋 안 함)
-spike_multipose.py
+# spike 실험 스크립트 + 산출물(버려질 실험, 커밋 안 함 — git add -A 사고 방지)
+spike_*.py
 spike_out/
