@@ -9,6 +9,25 @@ pytestmark = pytest.mark.asyncio
 _RECOG = {"name": "바나나", "element": "organic", "attack": 40, "health": 30,
           "speed": 20, "special": 10, "effect": "explode", "rarity": "epic"}
 
+# regenerate()가 source_image_base64를 normalize_to_jpeg()에 실제로 통과시키므로
+# (Claude/생성 호출은 mock해도 normalize_to_jpeg는 mock하지 않음) 디코드 가능한
+# 진짜 최소 JPEG이어야 함 — 브리프의 자리표시자 "Zm90bw=="("foto")는 유효한
+# 이미지 바이트가 아니라 PIL.UnidentifiedImageError로 죽어서 이 값으로 교체.
+_TINY_JPEG_B64 = (
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0a"
+    "HBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIy"
+    "MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAEAAQDASIA"
+    "AhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQA"
+    "AAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3"
+    "ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWm"
+    "p6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEA"
+    "AwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSEx"
+    "BhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElK"
+    "U1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3"
+    "uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDlqKKK"
+    "8c9Q/9k="
+)
+
 
 class _FakeRepo:
     def __init__(self, existing=None):
@@ -269,3 +288,62 @@ async def test_generate_art_stores_typical_shape_temperament_roundtrip(monkeypat
     vals = repo.upserted[-1]
     assert vals["typical_shape"] == "a tall cylindrical bottle with a screw cap"
     assert vals["temperament"] == "dark"
+
+
+async def test_regenerate_swaps_cosmetic_set_and_resets_poses(session):
+    from app.services import card_pipeline as cp, canonical_repo as repo
+    # 씨드: 구 카드(walk ready, geometry_style None, source 있음)
+    vals = repo.card_to_values({"name":"낡은컵","element":"metal","attack":30,"health":30,
+        "speed":20,"special":20,"effect":"none","rarity":"common"},
+        key="mug", source_b64=_TINY_JPEG_B64, degraded=False)
+    item = await repo.upsert(session, values=vals, force=False)
+    item.walk_status="ready"; item.walk_sprite_base64="OLD"; session.add(item); await session.commit()
+    # mock 재인식(정체성은 다르게 와도 무시돼야 함) + 성공 스프라이트
+    import app.services.card_pipeline as m
+    async def fake_draft(*a, **k): return {"name":"IGNORE","element":"liquid","attack":99,
+        "health":1,"speed":1,"special":1,"effect":"explode","rarity":"legendary",
+        "canonical_key":"IGNORE","description":"d","typicalShape":"a mug body",
+        "geometryStyle":"shape_description","temperament":"good"}
+    async def fake_sprite(*a, **k): return ("NEWSPRITE", False, True, 0)
+    monkeypatch = __import__("pytest").MonkeyPatch()
+    monkeypatch.setattr(m, "draft_card_from_photo", fake_draft)
+    monkeypatch.setattr(m, "_generate_sprite", fake_sprite)
+    out = await cp.regenerate(session, "mug")
+    monkeypatch.undo()
+    assert out["status"] == "ok"
+    fresh = await repo.get_by_key(session, "mug")
+    assert fresh.sprite_base64 == "NEWSPRITE"          # 스프라이트 교체
+    assert fresh.geometry_style == "shape_description"  # 코스메틱 세트 갱신
+    assert fresh.typical_shape == "a mug body"
+    assert fresh.temperament == "good"
+    assert fresh.walk_status == "none" and fresh.walk_sprite_base64 is None  # 포즈 리셋
+    assert fresh.canonical_name == "낡은컵" and fresh.base_attack == 30      # 정체성 불변
+
+async def test_regenerate_failure_leaves_original(session):
+    from app.services import card_pipeline as cp, canonical_repo as repo
+    vals = repo.card_to_values({"name":"컵","element":"metal","attack":30,"health":30,
+        "speed":20,"special":20,"effect":"none","rarity":"common"},
+        key="mug2", source_b64=_TINY_JPEG_B64, degraded=False)
+    await repo.upsert(session, values=vals, force=False)
+    import app.services.card_pipeline as m
+    async def fake_draft(*a, **k): return {"name":"x","element":"metal","attack":25,"health":25,
+        "speed":25,"special":25,"effect":"none","rarity":"common","canonical_key":"mug2",
+        "description":"","typicalShape":"s","geometryStyle":"shape_description","temperament":"cool"}
+    async def fake_sprite_fail(*a, **k): return (None, True, False, 1)  # placeholder=uncacheable
+    mp = __import__("pytest").MonkeyPatch()
+    mp.setattr(m, "draft_card_from_photo", fake_draft)
+    mp.setattr(m, "_generate_sprite", fake_sprite_fail)
+    out = await cp.regenerate(session, "mug2")
+    mp.undo()
+    assert out["status"] == "gen_failed"
+    fresh = await repo.get_by_key(session, "mug2")
+    assert fresh.geometry_style is None  # 무변경(커밋 안 됨)
+
+async def test_regenerate_no_source(session):
+    from app.services import card_pipeline as cp, canonical_repo as repo
+    vals = repo.card_to_values({"name":"c","element":"metal","attack":25,"health":25,
+        "speed":25,"special":25,"effect":"none","rarity":"common"},
+        key="nosrc", source_b64=None, degraded=False)
+    await repo.upsert(session, values=vals, force=False)
+    out = await cp.regenerate(session, "nosrc")
+    assert out["status"] == "no_source"

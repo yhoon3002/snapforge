@@ -16,7 +16,7 @@ from app.schemas.card import (AttackPosePayload, AttackStatusResponse,
 from app.services import canonical_repo as repo
 from app.services import pose_pipeline
 from app.integrations import fal_gen
-from app.services.card_pipeline import generate_art, recognize
+from app.services.card_pipeline import generate_art, recognize, regenerate
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -136,3 +136,28 @@ async def retry_pose(key: str, background: BackgroundTasks, kind: str = "walk",
 @router.delete("/canonical/{key}", status_code=204)
 async def delete_canonical(key: str, session: AsyncSession = Depends(get_session)):
     await repo.delete_by_key(session, key)
+
+
+@router.post("/canonical/{key}/regenerate", response_model=CardPayload)
+async def regenerate_endpoint(key: str, response: Response,
+                              model: str = fal_gen.DEFAULT_MODEL,
+                              tmpl: str = fal_gen.DEFAULT_TMPL,
+                              guidance: Optional[float] = fal_gen.DEFAULT_GUIDANCE,
+                              session: AsyncSession = Depends(get_session)):
+    if model not in fal_gen.MODELS:
+        raise HTTPException(status_code=400, detail="bad model")
+    if tmpl not in fal_gen.TEMPLATES:
+        raise HTTPException(status_code=400, detail="bad tmpl")
+    try:
+        out = await regenerate(session, key, model=model, tmpl=tmpl, guidance=guidance)
+    except Exception:
+        logger.exception("regenerate failed")
+        raise HTTPException(status_code=502, detail="art generation failed") from None
+    if out["status"] == "not_found":
+        raise HTTPException(status_code=404, detail="canonical_item 없음")
+    if out["status"] == "no_source":
+        raise HTTPException(status_code=409, detail="원본 사진 없음")
+    if out["status"] == "gen_failed":
+        raise HTTPException(status_code=502, detail="재생성 실패 — 원본 유지")
+    response.headers["X-Gen-Config"] = f"regen;seed={out.get('seed', 0)}"
+    return CardPayload(**out["card"])

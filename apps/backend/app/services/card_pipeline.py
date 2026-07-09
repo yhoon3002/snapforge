@@ -144,3 +144,31 @@ async def generate_art(session, photo_bytes: bytes, recognition: dict, *,
         item = await repo.upsert(session, values=vals, force=force)
         return {"card": repo.item_to_card(item), "seed": seed}
     return {"card": card, "seed": seed}
+
+
+async def regenerate(session, key: str, *, model: str = DEFAULT_MODEL,
+                     tmpl: str = DEFAULT_TMPL,
+                     guidance: float | None = DEFAULT_GUIDANCE) -> dict:
+    """저장 원본 사진 재인식 → 코스메틱만 취함 → generate-then-swap. 정체성 불변."""
+    from app.services.canonical_repo import _coerce_geometry_style
+    item = await repo.get_by_key(session, key)
+    if item is None:
+        return {"status": "not_found"}
+    if not item.source_image_base64:
+        return {"status": "no_source"}
+    photo = base64.standard_b64decode(item.source_image_base64)
+    draft = await draft_card_from_photo(normalize_to_jpeg(photo), "image/jpeg")
+    description = str(draft.get("description", ""))
+    typical_shape = _safe_text(str(draft.get("typicalShape", ""))) or None
+    geometry_style = _coerce_geometry_style(draft.get("geometryStyle"))
+    temperament = _coerce_temperament(draft.get("temperament"))
+    sprite_b64, degraded, cacheable, seed = await _generate_sprite(
+        key, description, model=model, tmpl=tmpl, guidance=guidance,
+        geometry=typical_shape, temperament=temperament)
+    if sprite_b64 is None or not cacheable:   # placeholder → 커밋 안 함
+        logger.warning("regenerate: gen failed key=%s → 원본 유지", key)
+        return {"status": "gen_failed"}
+    await repo.apply_regeneration(session, item, sprite_b64=sprite_b64,
+        typical_shape=typical_shape, geometry_style=geometry_style, temperament=temperament)
+    item = await repo.get_by_key(session, key)
+    return {"status": "ok", "card": repo.item_to_card(item), "seed": seed}
