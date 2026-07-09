@@ -3,6 +3,7 @@ import base64
 import pytest
 
 import app.services.card_pipeline as cp
+from app.models.canonical_item import utcnow
 
 pytestmark = pytest.mark.asyncio
 
@@ -297,7 +298,9 @@ async def test_regenerate_swaps_cosmetic_set_and_resets_poses(session):
         "speed":20,"special":20,"effect":"none","rarity":"common"},
         key="mug", source_b64=_TINY_JPEG_B64, degraded=False)
     item = await repo.upsert(session, values=vals, force=False)
-    item.walk_status="ready"; item.walk_sprite_base64="OLD"; session.add(item); await session.commit()
+    item.walk_status="ready"; item.walk_sprite_base64="OLD"
+    item.walk_retry_count=3; item.walk_requested_at=utcnow().replace(tzinfo=None)
+    session.add(item); await session.commit()
     # mock 재인식(정체성은 다르게 와도 무시돼야 함) + 성공 스프라이트
     import app.services.card_pipeline as m
     async def fake_draft(*a, **k): return {"name":"IGNORE","element":"liquid","attack":99,
@@ -317,6 +320,7 @@ async def test_regenerate_swaps_cosmetic_set_and_resets_poses(session):
     assert fresh.typical_shape == "a mug body"
     assert fresh.temperament == "good"
     assert fresh.walk_status == "none" and fresh.walk_sprite_base64 is None  # 포즈 리셋
+    assert fresh.walk_retry_count == 0 and fresh.walk_requested_at is None  # 재시도 예산 리셋(Fix 1)
     assert fresh.canonical_name == "낡은컵" and fresh.base_attack == 30      # 정체성 불변
 
 async def test_regenerate_failure_leaves_original(session):
@@ -324,7 +328,9 @@ async def test_regenerate_failure_leaves_original(session):
     vals = repo.card_to_values({"name":"컵","element":"metal","attack":30,"health":30,
         "speed":20,"special":20,"effect":"none","rarity":"common"},
         key="mug2", source_b64=_TINY_JPEG_B64, degraded=False)
-    await repo.upsert(session, values=vals, force=False)
+    item = await repo.upsert(session, values=vals, force=False)
+    item.walk_status="ready"; item.walk_sprite_base64="OLD"; item.walk_retry_count=2
+    session.add(item); await session.commit()
     import app.services.card_pipeline as m
     async def fake_draft(*a, **k): return {"name":"x","element":"metal","attack":25,"health":25,
         "speed":25,"special":25,"effect":"none","rarity":"common","canonical_key":"mug2",
@@ -338,6 +344,8 @@ async def test_regenerate_failure_leaves_original(session):
     assert out["status"] == "gen_failed"
     fresh = await repo.get_by_key(session, "mug2")
     assert fresh.geometry_style is None  # 무변경(커밋 안 됨)
+    assert fresh.walk_status == "ready" and fresh.walk_sprite_base64 == "OLD"  # 무변경(원자성)
+    assert fresh.walk_retry_count == 2  # 무변경(원자성)
 
 async def test_regenerate_no_source(session):
     from app.services import card_pipeline as cp, canonical_repo as repo

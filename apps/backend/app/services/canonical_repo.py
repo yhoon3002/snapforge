@@ -163,8 +163,10 @@ async def apply_regeneration(session: AsyncSession, item: CanonicalItem, *,
     item.typical_shape = typical_shape
     item.geometry_style = geometry_style
     item.temperament = temperament
-    for status_c, sprite_c, _, _ in _POSE_COLUMNS.values():   # walk/attack 리셋
+    for status_c, sprite_c, req_c, retry_c in _POSE_COLUMNS.values():   # walk/attack 리셋
         setattr(item, status_c, "none")
         setattr(item, sprite_c, None)
+        setattr(item, req_c, None)
+        setattr(item, retry_c, 0)
     session.add(item)
     await session.commit()
