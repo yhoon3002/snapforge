@@ -82,6 +82,19 @@ void main() {
     expect(r.raw['attackType'], 'ranged'); // {...card} 스프레드가 그대로 전파
   });
 
+  test('parseRecognize carries 3 cosmetic fields into raw', () {
+    final r = parseRecognize(jsonDecode('''
+      {"status":"miss",
+       "card":{"name":"x","element":"metal","attack":25,"health":25,"speed":25,
+                "special":25,"effect":"none","rarity":"common"},
+       "canonicalKey":"mug","description":"a mug",
+       "typicalShape":"a mug body","geometryStyle":"shape_description",
+       "temperament":"good"}''') as Map<String, dynamic>);
+    expect(r.raw['typicalShape'], 'a mug body');
+    expect(r.raw['geometryStyle'], 'shape_description');
+    expect(r.raw['temperament'], 'good');
+  });
+
   test('generate-art 카드 빌드: 인식 canonicalKey 전파(MISS도 walk 가능)', () {
     // MISS 인식 — recognize가 canonicalKey를 실어 보냄
     final r = parseRecognize(jsonDecode('''

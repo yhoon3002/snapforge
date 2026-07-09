@@ -85,9 +85,16 @@ class RecognitionResult {
   final String canonicalKey;
   final Map<String, dynamic> raw; // generate-art 핸드오프용
   final String description; // 인식 영어 묘사(generate-art 라벨 t2i용)
+  final String typicalShape; // 인식 물체 형태 묘사(generate-art monster geometry용)
+  final String geometryStyle; // typicalShape의 스타일 태그(generate-art 핸드오프용)
+  final String temperament; // 인식 물체 성격 레지스터(generate-art monster tone용)
   final String? message; // retake 안내문
   RecognitionResult(this.status, this.card, this.canonicalKey, this.raw,
-      {this.description = '', this.message});
+      {this.description = '',
+      this.typicalShape = '',
+      this.geometryStyle = '',
+      this.temperament = 'cool',
+      this.message});
 }
 
 RecognitionResult parseRecognize(Map<String, dynamic> j) {
@@ -102,13 +109,24 @@ RecognitionResult parseRecognize(Map<String, dynamic> j) {
   }
   final id = 'gen-${DateTime.now().microsecondsSinceEpoch}';
   final key = j['canonicalKey'] as String? ?? '';
+  final ts = j['typicalShape'] as String? ?? '';
+  final gs = j['geometryStyle'] as String? ?? '';
+  final tm = j['temperament'] as String? ?? 'cool';
   return RecognitionResult(
     status,
     ownedCardFromResponse(card, id: id, canonicalKey: key),
     key,
-    // 빈문자 폴백 유지(null→백엔드 'none' 슬러그 오염 방지) + description 핸드오프
-    {...card, 'canonicalKey': key, 'description': desc},
+    // 빈문자 폴백 유지(null→백엔드 'none' 슬러그 오염 방지) + description/geometry 핸드오프
+    {...card,
+      'canonicalKey': key,
+      'description': desc,
+      'typicalShape': ts,
+      'geometryStyle': gs,
+      'temperament': tm},
     description: desc,
+    typicalShape: ts,
+    geometryStyle: gs,
+    temperament: tm,
   );
 }
 

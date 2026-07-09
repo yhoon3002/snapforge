@@ -77,7 +77,11 @@ def test_monster_temperament_defaults_when_none():
 
 def test_registry_keys_include_monster():
     assert set(TEMPLATES) == {"body", "themed", "monster"}
-    assert DEFAULT_TMPL == "themed"
+
+
+def test_default_tmpl_is_monster():
+    from app.integrations import fal_gen
+    assert fal_gen.DEFAULT_TMPL == "monster"
 
 
 def test_creature_prompt_injects_object_and_description():
