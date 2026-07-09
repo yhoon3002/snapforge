@@ -24,3 +24,8 @@ def test_empty_falls_back():
 def test_parse_draft_passes_through_new_fields():
     d = parse_draft('{"typicalShape":"x","temperament":"good","name":"n"}')
     assert d["typicalShape"] == "x" and d["temperament"] == "good"
+
+
+def test_fallback_has_geometry_style():
+    from app.integrations.claude_card import FALLBACK_DRAFT
+    assert FALLBACK_DRAFT["geometryStyle"] == ""

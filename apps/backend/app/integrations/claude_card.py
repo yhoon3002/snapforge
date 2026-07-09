@@ -25,10 +25,18 @@ _PROMPT = (
     '"canonical_key": "lowercase english singular common noun for the GENERAL object category — '
     'ignore flavor/brand/color/model/variant (애플민트향 치약→toothpaste NOT apple_mint_toothpaste; '
     '빨간 머그컵→coffee_mug). underscores, no plural", '
-    '"typicalShape": "short ENGLISH description of the CATEGORY-TYPICAL geometry/form of the '
-    'object — its overall shape, main parts and materials, ignore brand/color/model '
-    '(e.g. \\"a tall cylindrical bottle with a screw cap and a wraparound label\\", '
-    '\\"a soft rectangular pouch with a flip lid and a wipe sheet\\"). 형태만, 판타지 금지", '
+    '"geometryStyle": "part_mapping | shape_description — if the object is normally HELD or '
+    'WIELDED in the hand (tools, umbrella, hammer) use part_mapping; if it stands on its own '
+    'or is a container (bottle, pouch, box, plush) use shape_description", '
+    '"typicalShape": "ONE English sentence for the creature body, written in the chosen '
+    'geometryStyle. part_mapping = map the CATEGORY-TYPICAL parts to creature anatomy so the '
+    'WHOLE object stands on its own as one body and holds nothing, never a separate tool held '
+    'in a hand (e.g. hammer: the handle is the upright standing body and legs, the head sits '
+    'on top as the head; grips no tool). shape_description = the CATEGORY-TYPICAL overall form '
+    'as ONE solid whole body, any lid/sheet/opening a small surface detail, never a container '
+    'the creature climbs out of (e.g. wet-wipes: the soft pouch is the entire rounded body, '
+    'the flip-lid and a peeking wipe are tiny details). 카테고리 전형만(개체색/브랜드 무시), '
+    '판타지 금지", '
     '"temperament": "one of dark|cool|good — the creature personality suggested by the '
     'object itself (sharp/dangerous→dark, soft/cozy/cute→good, functional/neutral→cool). '
     '물체의 본래 성격에서 판정하고 한쪽으로 쏠리지 말 것(도감처럼 범위 있게)"}\n'
@@ -55,7 +63,7 @@ FALLBACK_DRAFT = {
     "name": "수수께끼 물체", "element": "metal",
     "attack": 25, "health": 25, "speed": 25, "special": 25, "effect": "none",
     "rarity": "common", "description": "", "attackType": ATTACK_MELEE,
-    "typicalShape": "", "temperament": "cool",
+    "typicalShape": "", "temperament": "cool", "geometryStyle": "",
 }
 
 
