@@ -228,6 +228,16 @@ class OwnedCard {
         attackType: attackType ?? this.attackType,
       );
 
+  /// 재생성: 새 idle artBytes + 포즈 바이트 null(→ motionPending → 재편성 게이트 + ensurePose 재킥).
+  /// copyWith는 artBytes 세팅/null-clear를 지원하지 않으므로(포즈 set-only 전용) 전체 생성자로 별도 정의.
+  OwnedCard withRegeneratedArt(Uint8List artBytes) => OwnedCard(
+        id: id, name: name, element: element, rarity: rarity, icon: icon,
+        level: level, attack: attack, health: health, speed: speed,
+        special: special, effectName: effectName, effectDesc: effectDesc,
+        effect: effect, artBytes: artBytes, canonicalKey: canonicalKey,
+        attackType: attackType, walkArtBytes: null, attackArtBytes: null,
+      );
+
   /// 영속화용 메타(artBytes·icon 제외 — 이미지는 별도 파일, icon은 고정 폴백).
   Map<String, dynamic> toJson() => {
         'id': id,

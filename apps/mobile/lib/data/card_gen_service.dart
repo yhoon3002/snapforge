@@ -153,3 +153,22 @@ Future<OwnedCard> generateArt(Uint8List bytes, RecognitionResult r) async {
   // miss 경로에서만 호출 → card non-null. canonicalKey 전파(walk 파이프라인).
   return ownedCardFromGenerateArt(j, r);
 }
+
+/// 재생성 실패(statusCode 보존): 409=원본 사진 없음, 502=생성 실패 등. UI가 사유형으로 분기.
+class RegenerateException implements Exception {
+  final int statusCode;
+  RegenerateException(this.statusCode);
+}
+
+/// 저장된 원본 사진으로 재-인식 → 코스메틱 세트+스프라이트 갱신(정체성 불변, 포즈 리셋).
+/// 카드 상세 [아트 재생성] 버튼이 호출. 409(원본없음)/502(생성실패)는 RegenerateException으로 보존.
+Future<Uint8List> regenerateArt(String canonicalKey) async {
+  final resp = await http
+      .post(Uri.parse('$kBackendBaseUrl/api/v1/cards/canonical/$canonicalKey/regenerate'))
+      .timeout(const Duration(seconds: 120));
+  if (resp.statusCode != 200) throw RegenerateException(resp.statusCode); // 409=원본없음, 502=생성실패
+  final j = jsonDecode(resp.body) as Map<String, dynamic>;
+  final s = j['spriteBase64'];
+  if (s is! String) throw RegenerateException(resp.statusCode);
+  return base64Decode(s);
+}

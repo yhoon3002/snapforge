@@ -1,15 +1,28 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../data/card_gen_service.dart' show RegenerateException, regenerateArt;
 import '../../data/collection_store.dart';
 import '../../data/models/game_models.dart';
 import '../../data/walk_pose_service.dart';
 import '../../shared/card_widgets.dart';
 
+/// 테스트 주입용 재생성 호출 시그니처(기본=card_gen_service.regenerateArt).
+typedef RegenerateArtFn = Future<Uint8List> Function(String canonicalKey);
+
+/// 재생성 실패 사유형 메시지: 409=원본 사진 없음, 그 외(502 등)=일반 실패.
+/// 위젯이 이 순수 매핑을 사용(테스트 가능 — 위젯 렌더 없이 statusCode→메시지 검증).
+String regenerateFailureMessage(int statusCode) =>
+    statusCode == 409 ? '원본 사진이 없어 재생성 불가' : '재생성 실패 — 원본 유지';
+
 class CardDetailScreen extends StatefulWidget {
   final OwnedCard card;
   final PoseStatusClient? statusClient; // 테스트 주입(기본 HttpWalkPoseClient)
-  const CardDetailScreen({super.key, required this.card, this.statusClient});
+  final RegenerateArtFn? regenerateArt; // 테스트 주입(기본 card_gen_service.regenerateArt)
+  const CardDetailScreen(
+      {super.key, required this.card, this.statusClient, this.regenerateArt});
 
   @override
   State<CardDetailScreen> createState() => _CardDetailScreenState();
@@ -18,7 +31,9 @@ class CardDetailScreen extends StatefulWidget {
 class _CardDetailScreenState extends State<CardDetailScreen> {
   late final PoseStatusClient _client =
       widget.statusClient ?? HttpWalkPoseClient();
+  late final RegenerateArtFn _regenerateArt = widget.regenerateArt ?? regenerateArt;
   final Map<String, ({String status, int retryCount})?> _fetched = {};
+  bool _regenerating = false;
 
   @override
   void initState() {
@@ -53,6 +68,46 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
   void _delete() {
     collectionStore.removeCaptured(widget.card);
     Navigator.of(context).pop();
+  }
+
+  Future<void> _regenerate() async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (_) => AlertDialog(
+              title: const Text('아트 재생성'),
+              content: const Text(
+                  'walk/attack 포즈도 다시 만들어요 · 잠시 편성 불가 · 이 물체 쓰는 모두에게 적용'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('취소')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('재생성')),
+              ],
+            ));
+    if (ok != true) return;
+    setState(() => _regenerating = true);
+    try {
+      final bytes = await _regenerateArt(widget.card.canonicalKey);
+      collectionStore.applyRegeneratedArt(widget.card.id, bytes);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('재생성 완료')));
+      }
+    } on RegenerateException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(regenerateFailureMessage(e.statusCode))));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('재생성 실패 — 원본 유지')));
+      }
+    } finally {
+      if (mounted) setState(() => _regenerating = false);
+    }
   }
 
   String _poseGlyph(String kind) {
@@ -201,6 +256,19 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
               ),
             ),
             const SizedBox(height: 16),
+            if (card.canonicalKey.isNotEmpty) ...[
+              OutlinedButton.icon(
+                onPressed: _regenerating ? null : _regenerate,
+                icon: _regenerating
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.refresh),
+                label: Text(_regenerating ? '재생성 중…' : '아트 재생성'),
+              ),
+              const SizedBox(height: 10),
+            ],
             FilledButton.icon(
               onPressed: () {},
               icon: const Icon(Icons.upgrade),

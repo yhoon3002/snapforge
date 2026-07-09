@@ -145,6 +145,19 @@ class CollectionStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 재생성 성공(카드 상세 [아트 재생성]): 카드 아트 교체 + 포즈 비움 → notify →
+  /// 포즈 재킥(motionPending 게이트가 재편성 불가 처리, ensurePose가 walk/attack 재생성).
+  void applyRegeneratedArt(String id, Uint8List artBytes) {
+    final i = _cards.indexWhere((c) => c.id == id);
+    if (i < 0) return;
+    final card = _cards[i].withRegeneratedArt(artBytes);
+    _cards[i] = card;
+    _repo?.addCaptured(card).ignore(); // best-effort 재영속
+    notifyListeners();
+    ensurePose('walk', card);
+    ensurePose('attack', card);
+  }
+
   /// 촬영 카드 삭제(상세 [카드 삭제]): 목록에서 제거 + 로컬 파일 삭제(best-effort).
   void removeCaptured(OwnedCard card) {
     _cards.removeWhere((c) => c.id == card.id);
