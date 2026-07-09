@@ -88,6 +88,10 @@ class CanonicalItem(SQLModel, table=True):
     typical_shape: Optional[str] = Field(default=None, nullable=True)
     temperament: Optional[str] = Field(default=None, nullable=True)  # None ≡ DEFAULT_TEMPERAMENT
 
+    # geometryStyle 레버(part_mapping|shape_description). 코스메틱·디버깅·재생성 노출 신호.
+    # None ≡ 미상(플립 전 생성 행) — 재생성 버튼 노출 신호로 사용.
+    geometry_style: Optional[str] = Field(default=None, nullable=True)
+
     # 관계
     effect: Optional["Effect"] = Relationship(back_populates="items")
     discoverer: Optional["User"] = Relationship(back_populates="discovered_items")
@@ -111,3 +115,6 @@ POSE_ATTACK = "attack"
 # temperament 값(평문 str; None ≡ DEFAULT_TEMPERAMENT). 아트 성격 레지스터(코스메틱).
 TEMPERAMENTS = ("dark", "cool", "good")
 DEFAULT_TEMPERAMENT = "cool"
+
+# geometry_style 값(평문 str; None ≡ 미상). geometryStyle 레버(코스메틱).
+GEOMETRY_STYLES = ("part_mapping", "shape_description")
