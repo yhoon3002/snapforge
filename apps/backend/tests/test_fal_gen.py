@@ -147,3 +147,13 @@ def test_walk_instr_mentions_identity_and_walking():
     assert "object silhouette" in WALK_INSTR
     assert "small limbs" in WALK_INSTR
     assert "biological" in WALK_INSTR
+
+
+def test_monster_neutral_negation_free():
+    from app.integrations.fal_gen import build_creature_prompt
+    p = build_creature_prompt("hammer", "", model="flux", tmpl="monster",
+                              geometry="the handle is the body", temperament="good")
+    assert "its whole body is formed from a hammer: the handle is the body" in p
+    assert "gory horror demon" not in p          # negation 제거
+    assert "excessive gore or flames" not in p   # flames-backfire 절 제거
+    assert "dominating the entire silhouette" not in p  # 전략 절 제거

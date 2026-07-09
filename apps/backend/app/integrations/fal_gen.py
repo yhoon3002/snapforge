@@ -55,20 +55,17 @@ _THEMED_NO_DESC = (
     "in the style of a Pixar object character, stylized game art, "
     "centered full body, plain background"
 )
-# monster(R3/R4 검증·기본): 물체 형태(typicalShape)가 실루엣 지배 + 성격 레지스터(temperament).
-# {geometry} 있으면 괄호로 형태 명시, 없으면 생략. {temperament}=레지스터 문구.
+# monster(스윕 v2 확정): 중립·negation-free. 스타일은 {geometry}(part_mapping/shape_description)가 흡수.
+# 데몬 캡은 {temperament} 레지스터 + "appealing"에 위임(프로브 n=2: gore/flames negation은 backfire).
 _MONSTER = (
-    "{temperament}; its whole body and silhouette ARE a {object} ({geometry}), the "
-    "{object}'s shape dominating the entire silhouette, with a characterful face, eyes and "
-    "small limbs; appealing stylized collectible creature game art, a single cute-cool "
-    "character, NOT a gory horror demon, no excessive gore or flames; centered full body, "
-    "plain background"
+    "{temperament}; its whole body is formed from a {object}: {geometry}; one unified "
+    "creature-character with a characterful face, expressive eyes and small limbs; appealing "
+    "stylized collectible creature game art; centered full body, plain background"
 )
 _MONSTER_NO_GEO = (
-    "{temperament}; its whole body and silhouette ARE a {object}, the {object}'s shape "
-    "dominating the entire silhouette, with a characterful face, eyes and small limbs; "
-    "appealing stylized collectible creature game art, a single cute-cool character, NOT a "
-    "gory horror demon, no excessive gore or flames; centered full body, plain background"
+    "{temperament}; its whole body is formed from a {object}; one unified creature-character "
+    "with a characterful face, expressive eyes and small limbs; appealing stylized "
+    "collectible creature game art; centered full body, plain background"
 )
 TEMPLATES = {
     "body": (_BODY, _BODY_NO_DESC),
