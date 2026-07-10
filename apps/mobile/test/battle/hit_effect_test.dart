@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Color;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapforge/features/battle/render/hit_effect.dart';
+import 'package:snapforge/data/models/card_element.dart';
 
 Uint8List _solid(int w, int h, int r, int g, int b, int a) {
   final u = Uint8List(w * h * 4);
@@ -37,6 +38,39 @@ void main() {
       final c = dominantColorFromRgba(u, 4, 4);
       expect(c, isNotNull);
       expect(c!.blue, greaterThan(c.red)); // 파랑 우세(채도 가중)
+    });
+  });
+
+  group('hitSeed 결정성', () {
+    test('같은 입력 동일 · 다른 입력 상이', () {
+      expect(hitSeed(3, 7, 12), equals(hitSeed(3, 7, 12)));
+      expect(hitSeed(3, 7, 12), isNot(equals(hitSeed(3, 7, 13))));
+      expect(hitSeed(3, 7, 12), isNot(equals(hitSeed(4, 7, 12))));
+    });
+  });
+
+  group('enforceHitCap', () {
+    test('cap 초과 시 length==cap · oldest drop', () {
+      final l = <HitEffect>[];
+      for (int i = 0; i < 30; i++) {
+        l.add(HitEffect(
+            shape: CardElement.metal,
+            color: const Color(0xFFFFFFFF),
+            x: i.toDouble(), y: 0, mult: 1.0, seed: i));
+        enforceHitCap(l, 24);
+      }
+      expect(l.length, 24);
+      expect(l.first.x, 6.0); // 0~5 드롭, 6부터 유지(oldest drop)
+    });
+  });
+
+  group('HitEffect 상성 필드', () {
+    test('mult 그대로 보존(위계 스케일 소스)', () {
+      final e = HitEffect(
+          shape: CardElement.liquid, color: const Color(0xFF3050F0),
+          x: 0, y: 0, mult: 1.3, seed: 1);
+      expect(e.mult, 1.3);
+      expect(e.age, 0);
     });
   });
 }

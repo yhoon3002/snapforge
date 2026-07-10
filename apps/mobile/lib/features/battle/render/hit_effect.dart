@@ -1,5 +1,11 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Color;
+import 'dart:ui';
+
+import '../../../data/models/card_element.dart';
+import '../sim/vec2.dart';
+import 'battle_viewport.dart';
+import 'field_sprite_geometry.dart';
 
 // ── 히트이펙트 튜닝 상수(렌더 전용·핫리로드) ──
 const int kColorSampleBudget = 8000; // dominant color 샘플 예산(성능/정확)
@@ -33,4 +39,138 @@ Color? dominantColorFromRgba(Uint8List rgba, int width, int height) {
   }
   final a = counts[bestKey]!;
   return Color.fromARGB(255, a[1] ~/ a[0], a[2] ~/ a[0], a[3] ~/ a[0]);
+}
+
+const double kHitBaseRadius = 14.0; // 기본 반경(px, 뷰포트 스케일 전)
+const int kHitParticles = 6; // 기본 입자 수
+const int kHitCap = 24; // 전역 동시 상한(oldest drop)
+
+/// 렌더 전용 히트이펙트 디스크립터.
+class HitEffect {
+  static const double life = 0.25; // 수명(초, 0.2~0.3 범위)
+  final CardElement shape; // 형태 = 공격자 원소
+  final Color color; // 크리처 대표색
+  final double x, y; // 피격자 논리 좌표
+  final double mult; // 상성 배수(위계 스케일; elementMultiplier 결과)
+  final int seed; // 각도 지터 결정적 시드
+  double age = 0;
+  HitEffect({
+    required this.shape, required this.color,
+    required this.x, required this.y,
+    required this.mult, required this.seed,
+  });
+}
+
+/// 결정적 시드(hash 랜덤화 비의존 — 명시 조합). VFX 각도 지터용.
+int hitSeed(int attackerId, int targetId, int tick) {
+  int h = 17;
+  h = h * 31 + attackerId;
+  h = h * 31 + targetId;
+  h = h * 31 + tick;
+  return h & 0x7fffffff;
+}
+
+/// 전역 동시 상한: 초과분 앞(oldest)부터 제거.
+void enforceHitCap(List<HitEffect> list, int cap) {
+  while (list.length > cap) {
+    list.removeAt(0);
+  }
+}
+
+/// 결정적 각도 지터(LCG). 시드 고정 → 형태 재현.
+class _Jitter {
+  int _s;
+  _Jitter(int seed) : _s = (seed & 0x7fffffff) | 1;
+  double next() {
+    _s = (_s * 1103515245 + 12345) & 0x7fffffff;
+    return _s / 0x7fffffff;
+  }
+}
+
+/// 히트이펙트 1개 그리기(원소별 형태 × 크리처색, 확장+페이드).
+/// vp 투영은 _drawSparks(구)와 동일 규약(bodyMidY 앵커).
+void drawHitEffect(Canvas canvas, HitEffect e, BattleViewport vp) {
+  final p = (e.age / HitEffect.life).clamp(0.0, 1.0);
+  final a = (1 - p).clamp(0.0, 1.0);
+  final sc = vp.scaleAt(e.y);
+  final ground = vp.logicalToScreen(Vec2(e.x, e.y));
+  final c = Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, 14 * sc));
+  final scale = e.mult; // 위계: 0.8/1.0/1.3
+  final r = kHitBaseRadius * sc * scale;
+  final color = e.color.withValues(alpha: a);
+  final j = _Jitter(e.seed);
+  final k = kHitParticles + (scale >= 1.3 ? 3 : 0); // 상성 시 입자 추가(위계)
+  switch (e.shape) {
+    case CardElement.metal:
+      final paint = Paint()
+        ..color = color
+        ..strokeWidth = 1.6 * sc * scale
+        ..strokeCap = StrokeCap.round;
+      for (int i = 0; i < k; i++) {
+        final ang = (i / k) * 2 * math.pi + j.next() * 0.6;
+        final i0 = r * (0.3 + 0.25 * p), o0 = r * (0.6 + 0.7 * p);
+        canvas.drawLine(c + Offset(math.cos(ang) * i0, math.sin(ang) * i0),
+            c + Offset(math.cos(ang) * o0, math.sin(ang) * o0), paint);
+      }
+      break;
+    case CardElement.liquid:
+      final paint = Paint()..color = color;
+      for (int i = 0; i < k; i++) {
+        final ang = (i / k) * 2 * math.pi + j.next() * 0.8;
+        final d = r * (0.2 + 0.9 * p);
+        canvas.drawCircle(c + Offset(math.cos(ang) * d, math.sin(ang) * d),
+            (2.4 * sc * scale) * (1 - p * 0.6), paint);
+      }
+      break;
+    case CardElement.electronic:
+      final paint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * sc * scale;
+      for (int arm = 0; arm < 3; arm++) {
+        final base = (arm / 3) * 2 * math.pi + j.next() * 0.5;
+        final path = Path()..moveTo(c.dx, c.dy);
+        for (int s = 1; s <= 4; s++) {
+          final rr = r * (s / 4) * (0.4 + p);
+          final perp = ((s.isEven ? 1 : -1) * 0.35 * r) * (j.next());
+          path.lineTo(c.dx + math.cos(base) * rr - math.sin(base) * perp,
+              c.dy + math.sin(base) * rr + math.cos(base) * perp);
+        }
+        canvas.drawPath(path, paint);
+      }
+      break;
+    case CardElement.mineral:
+      final paint = Paint()..color = color;
+      for (int i = 0; i < k; i++) {
+        final ang = (i / k) * 2 * math.pi + j.next() * 0.6;
+        final d = r * (0.3 + 0.8 * p);
+        final cx = c.dx + math.cos(ang) * d, cy = c.dy + math.sin(ang) * d;
+        final sz = (3.0 * sc * scale) * (1 - p * 0.5);
+        final rot = j.next() * math.pi;
+        final path = Path();
+        for (int v = 0; v < 3; v++) {
+          final va = rot + v * 2 * math.pi / 3;
+          final px = cx + math.cos(va) * sz, py = cy + math.sin(va) * sz;
+          v == 0 ? path.moveTo(px, py) : path.lineTo(px, py);
+        }
+        path.close();
+        canvas.drawPath(path, paint);
+      }
+      break;
+    case CardElement.organic:
+      final paint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4 * sc * scale;
+      for (int i = 0; i < k; i++) {
+        final ang = (i / k) * 2 * math.pi + j.next() * 0.7;
+        final d = r * (0.25 + 0.8 * p);
+        final cx = c.dx + math.cos(ang) * d, cy = c.dy + math.sin(ang) * d;
+        final leaf = (3.2 * sc * scale) * (1 - p * 0.5);
+        canvas.drawArc(
+            Rect.fromCircle(center: Offset(cx, cy), radius: leaf),
+            ang, math.pi, false, paint);
+      }
+      break;
+  }
 }
