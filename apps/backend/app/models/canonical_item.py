@@ -92,6 +92,10 @@ class CanonicalItem(SQLModel, table=True):
     # None ≡ 미상(플립 전 생성 행) — 재생성 버튼 노출 신호로 사용.
     geometry_style: Optional[str] = Field(default=None, nullable=True)
 
+    # visualFeatures(P2): 카테고리-전형 색/마킹 시각 시그니처(콤마-join 문자열, 순수 코스메틱).
+    # None ≡ 없음(플립/features 전 생성 행) — 재생성 버튼 노출 신호. 아트 프롬프트 전용.
+    visual_features: Optional[str] = Field(default=None, nullable=True)
+
     # 관계
     effect: Optional["Effect"] = Relationship(back_populates="items")
     discoverer: Optional["User"] = Relationship(back_populates="discovered_items")

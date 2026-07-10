@@ -106,6 +106,16 @@ async def test_typical_shape_temperament_columns_present(session):
     }
 
 
+async def test_visual_features_column_present(session):
+    """8번째 마이그레이션: canonical_item에 visual_features 컬럼(nullable)."""
+    conn = await session.connection()
+    rows = await conn.execute(text(
+        "SELECT column_name, is_nullable FROM information_schema.columns "
+        "WHERE table_name='canonical_item' AND column_name='visual_features'"))
+    cols = {r[0]: r[1] for r in rows}
+    assert cols == {"visual_features": "YES"}
+
+
 async def test_add_column_preserves_existing_data(session):
     """데이터 보존 실증: 기존 행이 있는 테이블에 add_column(마이그레이션 연산)해도
     행이 보존된다(drop+create가 아니라 ALTER). deck_cost 사건 재발 불가의 증명."""
