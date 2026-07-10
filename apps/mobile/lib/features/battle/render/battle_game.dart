@@ -11,6 +11,7 @@ import '../sim/battle_field.dart';
 import '../sim/vec2.dart';
 import 'battle_viewport.dart';
 import 'field_sprite_geometry.dart';
+import 'hit_effect.dart';
 import 'pose_select.dart';
 
 // ── 필드 유닛 렌더 B 튜닝 상수(렌더 전용·핫리로드) ──
@@ -48,6 +49,7 @@ class BattleGame extends FlameGame {
   final Map<int, double> _healAccum = {}; // 회복 누적(틱당 <1이라 누적해 +X 1회 표시)
   int _lastVfxTick = -1; // VFX 스폰을 sim 틱당 1회로 게이트(렌더 프레임 중복 방지)
   final Map<String, ui.Image> _artCache = {}; // cardId→스프라이트 1회 디코드(프레임당 디코드 금지)
+  final Map<String, Color> _creatureColor = {}; // cardId→대표색(onLoad 1회, 인세션)
   final Map<String, ui.Image> _walkCache = {}; // cardId→walk 스프라이트 1회 디코드
   final Map<String, ui.Image> _attackCache = {}; // cardId→attack 스프라이트 1회 디코드
 
@@ -61,6 +63,15 @@ class BattleGame extends FlameGame {
         final codec = await ui.instantiateImageCodec(bytes);
         final frame = await codec.getNextFrame();
         _artCache[c.id] = frame.image;
+        try {
+          final bd = await frame.image
+              .toByteData(format: ui.ImageByteFormat.rawRgba);
+          if (bd != null) {
+            final col = dominantColorFromRgba(
+                bd.buffer.asUint8List(), frame.image.width, frame.image.height);
+            if (col != null) _creatureColor[c.id] = col; // null→ 폴백(미저장)
+          }
+        } catch (_) {/* 추출 실패 → colorForElement 폴백 */}
       } catch (_) {
         // 손상 스프라이트 1장이 전투 진입을 막지 않게 — 아이콘 폴백 유지
       }
@@ -101,6 +112,7 @@ class BattleGame extends FlameGame {
       img.dispose();
     }
     _attackCache.clear();
+    _creatureColor.clear();
     super.onRemove();
   }
 
