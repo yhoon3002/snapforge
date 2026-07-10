@@ -87,12 +87,14 @@ class RecognitionResult {
   final String description; // 인식 영어 묘사(generate-art 라벨 t2i용)
   final String typicalShape; // 인식 물체 형태 묘사(generate-art monster geometry용)
   final String geometryStyle; // typicalShape의 스타일 태그(generate-art 핸드오프용)
+  final String visualFeatures; // 카테고리-전형 색/마킹(generate-art monster surface용)
   final String temperament; // 인식 물체 성격 레지스터(generate-art monster tone용)
   final String? message; // retake 안내문
   RecognitionResult(this.status, this.card, this.canonicalKey, this.raw,
       {this.description = '',
       this.typicalShape = '',
       this.geometryStyle = '',
+      this.visualFeatures = '',
       this.temperament = 'cool',
       this.message});
 }
@@ -111,6 +113,7 @@ RecognitionResult parseRecognize(Map<String, dynamic> j) {
   final key = j['canonicalKey'] as String? ?? '';
   final ts = j['typicalShape'] as String? ?? '';
   final gs = j['geometryStyle'] as String? ?? '';
+  final vf = j['visualFeatures'] as String? ?? '';
   final tm = j['temperament'] as String? ?? 'cool';
   return RecognitionResult(
     status,
@@ -122,10 +125,12 @@ RecognitionResult parseRecognize(Map<String, dynamic> j) {
       'description': desc,
       'typicalShape': ts,
       'geometryStyle': gs,
+      'visualFeatures': vf,
       'temperament': tm},
     description: desc,
     typicalShape: ts,
     geometryStyle: gs,
+    visualFeatures: vf,
     temperament: tm,
   );
 }

@@ -95,6 +95,19 @@ void main() {
     expect(r.raw['temperament'], 'good');
   });
 
+  test('parseRecognize carries visualFeatures into raw (round-trip 생존)', () {
+    final r = parseRecognize(jsonDecode('''
+      {"status":"miss",
+       "card":{"name":"x","element":"metal","attack":25,"health":25,"speed":25,
+                "special":25,"effect":"none","rarity":"common"},
+       "canonicalKey":"banana","description":"a banana",
+       "typicalShape":"a curved body","geometryStyle":"shape_description",
+       "temperament":"good","visualFeatures":"yellow skin, brown speckles"}''')
+        as Map<String, dynamic>);
+    expect(r.visualFeatures, 'yellow skin, brown speckles');
+    expect(r.raw['visualFeatures'], 'yellow skin, brown speckles'); // generate-art 핸드오프
+  });
+
   test('generate-art 카드 빌드: 인식 canonicalKey 전파(MISS도 walk 가능)', () {
     // MISS 인식 — recognize가 canonicalKey를 실어 보냄
     final r = parseRecognize(jsonDecode('''
