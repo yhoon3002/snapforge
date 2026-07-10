@@ -42,6 +42,7 @@ async def recognize_endpoint(photo: UploadFile = File(...), force: bool = False,
                              typicalShape=out.get("typicalShape", ""),
                              temperament=out.get("temperament", DEFAULT_TEMPERAMENT),
                              geometryStyle=out.get("geometryStyle", ""),
+                             visualFeatures=out.get("visualFeatures", ""),
                              message=out.get("message"))
 
 

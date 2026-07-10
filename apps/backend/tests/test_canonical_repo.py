@@ -104,3 +104,23 @@ def test_geometry_style_roundtrip():
     assert _coerce_geometry_style("shape_description") == "shape_description"
     assert "geometry_style" in __import__("app.services.canonical_repo",
         fromlist=["_UPSERT_COLS"])._UPSERT_COLS
+
+
+async def test_visual_features_roundtrip(session):
+    card = {"name": "n", "element": "metal", "attack": 25, "health": 25,
+            "speed": 25, "special": 25, "effect": "none", "rarity": "common",
+            "visualFeatures": "yellow skin, brown speckles"}
+    vals = repo.card_to_values(card, key="vf", source_b64="s", degraded=False)
+    assert vals["visual_features"] == "yellow skin, brown speckles"
+    assert "visual_features" in repo._UPSERT_COLS          # ⭐ _UPSERT_COLS 전수
+    item = await repo.upsert(session, values=vals, force=False)
+    assert repo.item_to_card(item)["visualFeatures"] == "yellow skin, brown speckles"
+
+
+async def test_visual_features_empty_becomes_null(session):
+    card = {"name": "n", "element": "metal", "attack": 25, "health": 25,
+            "speed": 25, "special": 25, "effect": "none", "rarity": "common"}
+    vals = repo.card_to_values(card, key="vf2", source_b64="s", degraded=False)
+    assert vals["visual_features"] is None                 # 빈값 → NULL
+    item = await repo.upsert(session, values=vals, force=False)
+    assert repo.item_to_card(item)["visualFeatures"] == "" # NULL → ""

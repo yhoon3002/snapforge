@@ -18,7 +18,7 @@ _UPSERT_COLS = (
     "base_attack", "base_health", "base_speed", "base_special",
     "canonical_key", "effect_key", "attack_type",
     "sprite_base64", "source_image_base64", "category", "degraded",
-    "typical_shape", "temperament", "geometry_style",
+    "typical_shape", "temperament", "geometry_style", "visual_features",
 )
 
 
@@ -51,6 +51,7 @@ def card_to_values(card: dict, *, key: str, source_b64: Optional[str],
         "typical_shape": card.get("typicalShape") or None,
         "temperament": _coerce_temperament(card.get("temperament")),
         "geometry_style": _coerce_geometry_style(card.get("geometryStyle")),
+        "visual_features": card.get("visualFeatures") or None,
     }
 
 
@@ -66,6 +67,7 @@ def item_to_card(item: CanonicalItem) -> dict:
         "typicalShape": item.typical_shape or "",
         "temperament": item.temperament or DEFAULT_TEMPERAMENT,
         "geometryStyle": item.geometry_style or "",
+        "visualFeatures": item.visual_features or "",
     }
 
 

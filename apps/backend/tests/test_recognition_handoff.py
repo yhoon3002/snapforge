@@ -119,3 +119,10 @@ async def test_recognize_visual_features_defaults_empty(monkeypatch):
     _patch(monkeypatch, claude=draft)
     out = await cp.recognize(None, b"p", "image/jpeg")
     assert out["visualFeatures"] == ""
+
+
+def test_recognition_input_dict_feeds_card_to_values_visual_features():
+    payload = {**_RECOG_PAYLOAD, "visualFeatures": "orange surface, black seam lines"}
+    recog = RecognitionInput(**payload).model_dump()
+    vals = repo.card_to_values(dict(recog), key="ball", source_b64="s", degraded=False)
+    assert vals["visual_features"] == "orange surface, black seam lines"
