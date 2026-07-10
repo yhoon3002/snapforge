@@ -26,6 +26,8 @@ _RETAKE_EMPTY = "물체가 잘 안 보여요 — 조준 박스 안에 두고 다
 _RETAKE_UNIDENTIFIED = "물체를 특정하지 못했어요 — 또렷하게 다시 찍어주세요"
 _T2I_RETRIES = 1  # 최초 + 재시도 → 최대 2회
 
+_MAX_VISUAL_FEATURES = 4
+
 
 def _recog_from_card(card: dict) -> dict:
     return {k: card[k] for k in _RECOG_KEYS}
@@ -35,10 +37,18 @@ def _coerce_temperament(t) -> str:
     return t if t in TEMPERAMENTS else DEFAULT_TEMPERAMENT
 
 
+def _coerce_visual_features(v) -> str:
+    """카테고리-전형 색/마킹 시각 시그니처. list|str 모두 허용 → 각 _safe·빈값 제거·≤4개
+    콤마-join. 순수 코스메틱(아트 프롬프트 전용)·개체색 아님. 빈 값 → ''."""
+    parts = v if isinstance(v, (list, tuple)) else str(v or "").split(",")
+    cleaned = [s for s in (_safe_text(str(p)) for p in parts) if s][:_MAX_VISUAL_FEATURES]
+    return ", ".join(cleaned)
+
+
 def _retake(msg: str) -> dict:
     return {"status": "retake", "card": None, "canonicalKey": "",
             "description": "", "typicalShape": "", "temperament": DEFAULT_TEMPERAMENT,
-            "geometryStyle": "", "message": msg}
+            "geometryStyle": "", "visualFeatures": "", "message": msg}
 
 
 async def recognize(session, photo_bytes: bytes, media_type: str, *,
@@ -63,6 +73,7 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
     temperament = _coerce_temperament(draft.get("temperament"))
     from app.services.canonical_repo import _coerce_geometry_style
     geometry_style = _coerce_geometry_style(draft.get("geometryStyle")) or ""
+    visual_features = _coerce_visual_features(draft.get("visualFeatures"))
     if not key:   # 라벨 없음 → 생성 앵커·캐시키 부재 → 사진 아니라 retake
         logger.info("recognize: retake (no canonical_key)")
         return _retake(_RETAKE_UNIDENTIFIED)
@@ -74,12 +85,14 @@ async def recognize(session, photo_bytes: bytes, media_type: str, *,
             return {"status": "hit", "card": repo.item_to_card(item),
                     "canonicalKey": key, "description": description,
                     "typicalShape": typical_shape, "temperament": temperament,
-                    "geometryStyle": geometry_style}
+                    "geometryStyle": geometry_style,
+                    "visualFeatures": visual_features}
     logger.info("recognize: MISS key=%s", key)
     return {"status": "miss", "card": _recog_from_card(card),
             "canonicalKey": key, "description": description,
             "typicalShape": typical_shape, "temperament": temperament,
-            "geometryStyle": geometry_style}
+            "geometryStyle": geometry_style,
+            "visualFeatures": visual_features}
 
 
 async def _generate_sprite(canonical_key: str, description: str, *,

@@ -39,7 +39,14 @@ _PROMPT = (
     '판타지 금지", '
     '"temperament": "one of dark|cool|good — the creature personality suggested by the '
     'object itself (sharp/dangerous→dark, soft/cozy/cute→good, functional/neutral→cool). '
-    '물체의 본래 성격에서 판정하고 한쪽으로 쏠리지 말 것(도감처럼 범위 있게)"}\n'
+    '물체의 본래 성격에서 판정하고 한쪽으로 쏠리지 말 것(도감처럼 범위 있게)", '
+    '"visualFeatures": "2 to 4 SHORT comma-separated English phrases naming the '
+    'CATEGORY-TYPICAL surface COLORS and MARKINGS of the category you chose (canonical_key) '
+    '— what a generic member of that category looks like on its surface (e.g. banana: '
+    'yellow skin, brown speckled tips; basketball: orange surface, black seam lines; '
+    'toothbrush: white handle, colored bristles). Category-typical ONLY — do NOT use one '
+    "specific unit's brand/flavor/variant color. If the category has no single typical "
+    'color, use assorted bright colors. 순수 코스메틱(아트 전용)·dedup/스탯/effect 무관"}\n'
     "스탯 4축은 합 100 근처로(서버가 재정규화). 물체의 의미에 맞는 원소·효과. "
     "effect는 반드시 네 값 중 하나. "
     "canonical_key·description은 **범주 레벨**(같은 종류 물체=같은 카드 — 모든 치약=toothpaste): "
@@ -51,6 +58,7 @@ _PROMPT = (
     "흔한 생활용품=common, 전문 장비=rare, 앤티크/악기=epic, 매우 희귀/유일=legendary. "
     "typicalShape는 카테고리 전형 형태(개체 아님). temperament는 물체 성격 힌트(코스메틱·전투 무관): "
     "날카롭/위험=dark, 포근/귀엽/식물=good, 도구/중립=cool. dark/good/cool 어느 하나로 몰지 말 것. "
+    "visualFeatures는 카테고리 전형 색/마킹(개체색·브랜드 금지, 코스메틱·dedup 무관). "
     "attackType은 기본 근접(melee). 명백히 발사/투척/분사/빔과 연관된 물체만 원거리(ranged) "
     "— 크리처로 해석하되 원거리 남발 금지. "
     "중요: name은 판타지 표시명(물체마다 멋지게), canonical_key는 판타지 금지·"
@@ -64,6 +72,7 @@ FALLBACK_DRAFT = {
     "attack": 25, "health": 25, "speed": 25, "special": 25, "effect": "none",
     "rarity": "common", "description": "", "attackType": ATTACK_MELEE,
     "typicalShape": "", "temperament": "cool", "geometryStyle": "",
+    "visualFeatures": "",
 }
 
 

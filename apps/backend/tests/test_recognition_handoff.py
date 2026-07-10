@@ -92,3 +92,30 @@ async def test_full_miss_to_generate_art_preserves_ranged(monkeypatch):
     await cp.generate_art(None, b"p", recog_input)
 
     assert repo_fake.upserted[-1]["attack_type"] == "ranged"
+
+
+def test_coerce_visual_features_list_str_and_cap():
+    from app.services.card_pipeline import _coerce_visual_features
+    assert _coerce_visual_features(["a", "b", "c", "d", "e"]) == "a, b, c, d"   # ≤4 절단
+    assert _coerce_visual_features("red, blue") == "red, blue"                  # str 통과
+    assert _coerce_visual_features(None) == ""
+    assert _coerce_visual_features("") == ""
+
+
+@pytest.mark.asyncio
+async def test_recognize_extracts_visual_features(monkeypatch):
+    from tests.test_card_pipeline_cache import _patch
+    draft = {**_CARD, "canonical_key": "bow", "description": "a bow",
+             "visualFeatures": "brown wood, curved limbs, taut string"}
+    _patch(monkeypatch, claude=draft)
+    out = await cp.recognize(None, b"p", "image/jpeg")
+    assert out["visualFeatures"] == "brown wood, curved limbs, taut string"
+
+
+@pytest.mark.asyncio
+async def test_recognize_visual_features_defaults_empty(monkeypatch):
+    from tests.test_card_pipeline_cache import _patch
+    draft = {**_CARD, "canonical_key": "bow", "description": "a bow"}
+    _patch(monkeypatch, claude=draft)
+    out = await cp.recognize(None, b"p", "image/jpeg")
+    assert out["visualFeatures"] == ""
