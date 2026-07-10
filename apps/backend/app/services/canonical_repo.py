@@ -159,12 +159,13 @@ async def reset_pose(session: AsyncSession, item: CanonicalItem, kind: str) -> N
 
 async def apply_regeneration(session: AsyncSession, item: CanonicalItem, *,
                              sprite_b64: str, typical_shape, geometry_style,
-                             temperament: str) -> None:
+                             temperament: str, visual_features=None) -> None:
     """재생성 원자 교체: 스프라이트 + 코스메틱 세트 + 포즈 리셋(idle 파생 무효화). 단일 커밋."""
     item.sprite_base64 = sprite_b64
     item.typical_shape = typical_shape
     item.geometry_style = geometry_style
     item.temperament = temperament
+    item.visual_features = visual_features
     for status_c, sprite_c, req_c, retry_c in _POSE_COLUMNS.values():   # walk/attack 리셋
         setattr(item, status_c, "none")
         setattr(item, sprite_c, None)

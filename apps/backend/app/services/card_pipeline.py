@@ -178,13 +178,15 @@ async def regenerate(session, key: str, *, model: str = DEFAULT_MODEL,
     typical_shape = _safe_text(str(draft.get("typicalShape", ""))) or None
     geometry_style = _coerce_geometry_style(draft.get("geometryStyle"))
     temperament = _coerce_temperament(draft.get("temperament"))
+    visual_features = _coerce_visual_features(draft.get("visualFeatures")) or None
     sprite_b64, degraded, cacheable, seed = await _generate_sprite(
         key, description, model=model, tmpl=tmpl, guidance=guidance,
-        geometry=typical_shape, temperament=temperament)
+        geometry=typical_shape, temperament=temperament, features=visual_features)
     if sprite_b64 is None or not cacheable:   # placeholder → 커밋 안 함
         logger.warning("regenerate: gen failed key=%s → 원본 유지", key)
         return {"status": "gen_failed"}
     await repo.apply_regeneration(session, item, sprite_b64=sprite_b64,
-        typical_shape=typical_shape, geometry_style=geometry_style, temperament=temperament)
+        typical_shape=typical_shape, geometry_style=geometry_style,
+        temperament=temperament, visual_features=visual_features)
     item = await repo.get_by_key(session, key)
     return {"status": "ok", "card": repo.item_to_card(item), "seed": seed}

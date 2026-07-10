@@ -310,7 +310,8 @@ async def test_regenerate_swaps_cosmetic_set_and_resets_poses(session):
     async def fake_draft(*a, **k): return {"name":"IGNORE","element":"liquid","attack":99,
         "health":1,"speed":1,"special":1,"effect":"explode","rarity":"legendary",
         "canonical_key":"IGNORE","description":"d","typicalShape":"a mug body",
-        "geometryStyle":"shape_description","temperament":"good"}
+        "geometryStyle":"shape_description","temperament":"good",
+        "visualFeatures":"glazed ceramic, ring handle"}
     async def fake_sprite(*a, **k): return ("NEWSPRITE", False, True, 0)
     monkeypatch = __import__("pytest").MonkeyPatch()
     monkeypatch.setattr(m, "draft_card_from_photo", fake_draft)
@@ -323,6 +324,7 @@ async def test_regenerate_swaps_cosmetic_set_and_resets_poses(session):
     assert fresh.geometry_style == "shape_description"  # 코스메틱 세트 갱신
     assert fresh.typical_shape == "a mug body"
     assert fresh.temperament == "good"
+    assert fresh.visual_features == "glazed ceramic, ring handle"   # 코스메틱 세트에 features 합류
     assert fresh.walk_status == "none" and fresh.walk_sprite_base64 is None  # 포즈 리셋
     assert fresh.walk_retry_count == 0 and fresh.walk_requested_at is None  # 재시도 예산 리셋(Fix 1)
     assert fresh.canonical_name == "낡은컵" and fresh.base_attack == 30      # 정체성 불변
