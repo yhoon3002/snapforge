@@ -212,7 +212,8 @@ async def test_generate_art_forwards_model_tmpl_guidance(monkeypatch):
     captured = {}
 
     async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
-                            guidance=None, geometry=None, temperament=None):
+                            guidance=None, geometry=None, temperament=None,
+                            features=None):
         captured.update(model=model, tmpl=tmpl, guidance=guidance)
         return b"x"  # 무효 바이트(재시도해도 kwargs는 캡처됨)
 
@@ -231,7 +232,8 @@ async def test_generate_art_defaults_flux_monster(monkeypatch):
     captured = {}
 
     async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
-                            guidance=None, geometry=None, temperament=None):
+                            guidance=None, geometry=None, temperament=None,
+                            features=None):
         captured.update(model=model, tmpl=tmpl, guidance=guidance)
         return b"x"
 
@@ -249,7 +251,8 @@ async def test_generate_art_threads_geometry_temperament_to_generate(monkeypatch
     captured = {}
 
     async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
-                            guidance=None, geometry=None, temperament=None):
+                            guidance=None, geometry=None, temperament=None,
+                            features=None):
         captured.update(geometry=geometry, temperament=temperament)
         return b"x"
 
@@ -268,7 +271,8 @@ async def test_generate_art_no_typical_shape_forwards_none_geometry(monkeypatch)
     captured = {}
 
     async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
-                            guidance=None, geometry=None, temperament=None):
+                            guidance=None, geometry=None, temperament=None,
+                            features=None):
         captured.update(geometry=geometry)
         return b"x"
 
@@ -355,3 +359,20 @@ async def test_regenerate_no_source(session):
     await repo.upsert(session, values=vals, force=False)
     out = await cp.regenerate(session, "nosrc")
     assert out["status"] == "no_source"
+
+
+async def test_generate_art_threads_visual_features_to_generate(monkeypatch):
+    _patch(monkeypatch)
+    captured = {}
+
+    async def fake_generate(key, desc, *, seed=0, model="sdxl", tmpl="body",
+                            guidance=None, geometry=None, temperament=None,
+                            features=None):
+        captured.update(features=features)
+        return b"x"
+
+    monkeypatch.setattr(cp, "generate", fake_generate)
+    recog = {**_RECOG, "canonicalKey": "banana", "description": "x",
+             "visualFeatures": "yellow skin, brown speckles"}
+    await cp.generate_art(None, b"p", recog)
+    assert captured == {"features": "yellow skin, brown speckles"}

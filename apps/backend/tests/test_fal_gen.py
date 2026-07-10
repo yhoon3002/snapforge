@@ -161,3 +161,24 @@ def test_monster_neutral_negation_free():
     assert "gory horror demon" not in p          # negation 제거
     assert "excessive gore or flames" not in p   # flames-backfire 절 제거
     assert "dominating the entire silhouette" not in p  # 전략 절 제거
+
+
+def test_monster_features_injected_after_geometry():
+    p = build_creature_prompt("banana", "", model="flux", tmpl="monster",
+                              geometry="a curved body", temperament="good",
+                              features="yellow skin, brown speckles")
+    assert "its surface is yellow skin, brown speckles" in p
+    # 위치 = geometry 직후, "one unified" 앞
+    assert "a curved body; its surface is yellow skin, brown speckles; one unified" in p
+    assert "{" not in p and "}" not in p
+
+
+def test_monster_features_none_byte_identical():
+    base = build_creature_prompt("banana", "", model="flux", tmpl="monster",
+                                 geometry="a curved body", temperament="good")
+    none = build_creature_prompt("banana", "", model="flux", tmpl="monster",
+                                 geometry="a curved body", temperament="good",
+                                 features=None)
+    assert base == none                              # 기본=None
+    assert "surface" not in base                     # 절 미주입(현행 byte-identical)
+    assert "a curved body; one unified" in base

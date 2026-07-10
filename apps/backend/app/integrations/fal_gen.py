@@ -58,12 +58,12 @@ _THEMED_NO_DESC = (
 # monster(스윕 v2 확정): 중립·negation-free. 스타일은 {geometry}(part_mapping/shape_description)가 흡수.
 # 데몬 캡은 {temperament} 레지스터 + "appealing"에 위임(프로브 n=2: gore/flames negation은 backfire).
 _MONSTER = (
-    "{temperament}; its whole body is formed from a {object}: {geometry}; one unified "
+    "{temperament}; its whole body is formed from a {object}: {geometry}{surface}; one unified "
     "creature-character with a characterful face, expressive eyes and small limbs; appealing "
     "stylized collectible creature game art; centered full body, plain background"
 )
 _MONSTER_NO_GEO = (
-    "{temperament}; its whole body is formed from a {object}; one unified creature-character "
+    "{temperament}; its whole body is formed from a {object}{surface}; one unified creature-character "
     "with a characterful face, expressive eyes and small limbs; appealing stylized "
     "collectible creature game art; centered full body, plain background"
 )
@@ -123,15 +123,20 @@ def _safe(s: str | None) -> str:
 def build_creature_prompt(canonical_key: str | None, description: str | None,
                           *, model: str = "sdxl", tmpl: str = "body",
                           geometry: str | None = None,
-                          temperament: str | None = None) -> str:
+                          temperament: str | None = None,
+                          features: str | None = None) -> str:
     """model/tmpl은 MODELS/TEMPLATES 키여야 함(엔드포인트가 400 검증).
-    monster 템플릿만 geometry(typicalShape)/temperament(레지스터) 사용; body/themed는 무시."""
+    monster 템플릿만 geometry(typicalShape)/temperament(레지스터)/features(visualFeatures) 사용;
+    body/themed는 무시."""
     obj = _safe(canonical_key).replace("_", " ").strip() or GENERIC_OBJECT
     if tmpl == "monster":
         geo = _safe(geometry)
+        feat = _safe(features)
+        surface = f"; its surface is {feat}" if feat else ""
         phrase = _TEMPERAMENT_PHRASES.get(temperament, _TEMPERAMENT_PHRASES[DEFAULT_TEMPERAMENT])
         with_geo, no_geo = TEMPLATES["monster"]
-        prompt = (with_geo if geo else no_geo).format(object=obj, geometry=geo, temperament=phrase)
+        prompt = (with_geo if geo else no_geo).format(
+            object=obj, geometry=geo, surface=surface, temperament=phrase)
     else:
         desc = _safe(description)
         with_desc, no_desc = TEMPLATES[tmpl]
@@ -143,11 +148,13 @@ def build_creature_prompt(canonical_key: str | None, description: str | None,
 
 def _build_args(canonical_key: str | None, description: str | None, *, seed: int,
                 model: str, tmpl: str, guidance: float | None,
-                geometry: str | None = None, temperament: str | None = None) -> dict:
+                geometry: str | None = None, temperament: str | None = None,
+                features: str | None = None) -> dict:
     spec = MODELS[model]
     args: dict = {
         "prompt": build_creature_prompt(canonical_key, description, model=model, tmpl=tmpl,
-                                        geometry=geometry, temperament=temperament),
+                                        geometry=geometry, temperament=temperament,
+                                        features=features),
         "image_size": IMAGE_SIZE,
         "num_inference_steps": spec.steps,
         "seed": seed,
@@ -162,14 +169,16 @@ def _build_args(canonical_key: str | None, description: str | None, *, seed: int
 async def generate(canonical_key: str | None, description: str | None, *,
                    seed: int = 0, model: str = "sdxl", tmpl: str = "body",
                    guidance: float | None = None,
-                   geometry: str | None = None, temperament: str | None = None) -> bytes:
+                   geometry: str | None = None, temperament: str | None = None,
+                   features: str | None = None) -> bytes:
     import fal_client  # 지연 임포트
 
     handler = await fal_client.submit_async(
         MODELS[model].model_id,
         arguments=_build_args(canonical_key, description, seed=seed, model=model,
                               tmpl=tmpl, guidance=guidance,
-                              geometry=geometry, temperament=temperament),
+                              geometry=geometry, temperament=temperament,
+                              features=features),
     )
     result = await handler.get()
     img_url = result["images"][0]["url"]
