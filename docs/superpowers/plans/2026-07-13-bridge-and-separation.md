@@ -331,21 +331,22 @@ Expected: **PASS**(fix#1이 T1에서 들어가 있어 교전 발생). 만약 `op
       sim.deployAi(DeployInput(cardId: sim.state.aiHand.first,
           pos: const Vec2(180, 240), tick: 0));
       final buf = StringBuffer();
-      Vec2? rangedAtkPos; var maxDrift = 0.0;
+      // ⭐ 측정 시작점 = 각 유닛이 attacking으로 바뀐 "첫 틱의 위치"(id별 고정).
+      // 사거리까지 걸어가는 정상 이동은 제외 — 앵커 후 밀림만 변위로 잡는다(시나리오
+      // 시작점 대비면 정상 이동이 변위로 잡혀 오탐).
+      final firstAtkPos = <int, Vec2>{}; var maxDrift = 0.0; var anyAtk = false;
       for (var t = 0; t < 400; t++) {
         sim.tick();
-        // me 원거리(비구조·me·attacking) 위치 추적: attacking 진입 후 변위 최대치.
         for (final e in sim.state.entities) {
-          if (e.isStructure || e.owner.name != 'me') continue;
-          if (e.state == 'attacking') {
-            rangedAtkPos ??= e.pos;
-            final d = (e.pos - rangedAtkPos).length;
-            if (d > maxDrift) maxDrift = d;
-          }
+          if (e.isStructure || e.owner.name != 'me' || e.state != 'attacking') continue;
+          anyAtk = true;
+          final anchor = firstAtkPos.putIfAbsent(e.id, () => e.pos); // 첫 attacking pos 고정
+          final d = (e.pos - anchor).length;
+          if (d > maxDrift) maxDrift = d;
         }
         if (t % 60 == 0) buf.write('t$t\n${sim.state.debugAsciiField()}\n');
       }
-      return _Run(buf.toString(), rangedAtkPos != null, maxDrift.round());
+      return _Run(buf.toString(), anyAtk, maxDrift.round());
     }
     final r = run();
     // ignore: avoid_print
