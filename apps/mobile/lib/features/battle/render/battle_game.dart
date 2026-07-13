@@ -160,7 +160,7 @@ class BattleGame extends FlameGame {
           shape: atk.element,
           color: _creatureColor[atk.cardId] ?? colorForElement(atk.element),
           x: tgt.pos.x, y: tgt.pos.y,
-          mult: 1.0, // T4에서 elementMultiplier로 교체(위계)
+          mult: elementMultiplier(atk.element, tgt.element),
           seed: hitSeed(ev.attackerId, ev.targetId, controller.state.tick),
         );
         if (firesProjectile(atk)) {

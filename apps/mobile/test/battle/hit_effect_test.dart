@@ -73,4 +73,13 @@ void main() {
       expect(e.age, 0);
     });
   });
+
+  group('상성 위계 (elementMultiplier 단일 소스)', () {
+    test('super/neutral/weak → 1.3/1.0/0.8 (HitEffect.mult 소스)', () {
+      // 금속>유기물(super), 금속vs금속(neutral), 유기물vs금속(weak)
+      expect(elementMultiplier(CardElement.metal, CardElement.organic), 1.3);
+      expect(elementMultiplier(CardElement.metal, CardElement.metal), 1.0);
+      expect(elementMultiplier(CardElement.organic, CardElement.metal), 0.8);
+    });
+  });
 }
