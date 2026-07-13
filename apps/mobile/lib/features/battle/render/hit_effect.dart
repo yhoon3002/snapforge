@@ -88,7 +88,7 @@ class _Jitter {
 }
 
 /// 히트이펙트 1개 그리기(원소별 형태 × 크리처색, 확장+페이드).
-/// vp 투영은 _drawSparks(구)와 동일 규약(bodyMidY 앵커).
+/// vp 투영은 유닛 빌보드와 동일 앵커 규약(bodyMidY).
 void drawHitEffect(Canvas canvas, HitEffect e, BattleViewport vp) {
   final p = (e.age / HitEffect.life).clamp(0.0, 1.0);
   final a = (1 - p).clamp(0.0, 1.0);
