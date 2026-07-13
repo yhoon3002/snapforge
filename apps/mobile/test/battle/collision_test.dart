@@ -73,4 +73,32 @@ void main() {
     }
     expect(run(), run());
   });
+
+  test('asymmetric yield: attacking 앵커 → moving만 밀림(원거리 밀림 고정)', () {
+    final anchor = _u(1, const Vec2(180, 400))..state = EntityState.attacking;
+    final mover = _u(2, const Vec2(180, 405)); // 겹침(dist 5 < uu 20), moving 기본
+    final y0 = anchor.pos.y;
+    separateEntities([anchor, mover]);
+    expect(anchor.pos.y, y0); // 앵커 불변
+    expect(anchor.pos.distanceTo(mover.pos),
+        greaterThanOrEqualTo(2 * BattleConfig.unitCollisionRadius - 1e-6)); // 겹침 해소
+  });
+
+  test('완전겹침 asymmetric: attacking 앵커 불변, moving 전량', () {
+    final anchor = _u(1, const Vec2(180, 400))..state = EntityState.attacking;
+    final mover = _u(2, const Vec2(180, 400)); // 완전 겹침
+    final p0 = anchor.pos;
+    separateEntities([anchor, mover]);
+    expect(anchor.pos, p0); // 앵커 불변
+    expect(anchor.pos.distanceTo(mover.pos),
+        greaterThanOrEqualTo(2 * BattleConfig.unitCollisionRadius - 1e-6));
+  });
+
+  test('둘 다 attacking → 대칭(양쪽 밀림, 앵커 안 함)', () {
+    final a = _u(1, const Vec2(180, 400))..state = EntityState.attacking;
+    final b = _u(2, const Vec2(180, 405))..state = EntityState.attacking;
+    separateEntities([a, b]);
+    expect(a.pos.y, lessThan(400)); // a는 위로 밀림(대칭)
+    expect(b.pos.y, greaterThan(405)); // b는 아래로
+  });
 }
