@@ -41,7 +41,7 @@ class BattleGame extends FlameGame {
   double _elapsed = 0; // bob 위상용 누적 렌더 시간
   final Map<int, _Ghost> _ghosts = {}; // 사망 fade 고스트(id별)
   final List<_Projectile> _projectiles = []; // 구조물 발사 투사체
-  final List<_Spark> _sparks = []; // 임팩트 스파크
+  final List<HitEffect> _hitEffects = []; // 원소별 타격 이펙트(전역 cap)
   final Map<int, _Strike> _strikes = {}; // 근접 잽 모션(id별)
   final Map<int, _AttackPose> _attackPose = {}; // attack 포즈 창(id별, 병종 무관·비구조물)
   final List<_DamageNumber> _damageNumbers = []; // 떠오르는 -X/+X
@@ -151,18 +151,25 @@ class BattleGame extends FlameGame {
         final atk = snap[ev.attackerId] ?? prevSnap[ev.attackerId];
         if (atk == null) continue;
         final tgt = snap[ev.targetId] ?? prevSnap[ev.targetId];
-        // attack 포즈 창: 병종 무관(근접·원거리 공통), 구조물만 제외.
         if (!atk.isStructure) _attackPose[ev.attackerId] = _AttackPose();
+        if (tgt == null) {
+          if (!firesProjectile(atk)) _strikes[ev.attackerId] = _Strike();
+          continue;
+        }
+        final hit = HitEffect(
+          shape: atk.element,
+          color: _creatureColor[atk.cardId] ?? colorForElement(atk.element),
+          x: tgt.pos.x, y: tgt.pos.y,
+          mult: 1.0, // T4에서 elementMultiplier로 교체(위계)
+          seed: hitSeed(ev.attackerId, ev.targetId, controller.state.tick),
+        );
         if (firesProjectile(atk)) {
-          if (tgt != null) {
-            _projectiles.add(_Projectile(atk.pos.x, atk.pos.y, tgt.pos.x,
-                tgt.pos.y, colorForElement(atk.element)));
-          }
+          _projectiles.add(_Projectile(
+              atk.pos.x, atk.pos.y, tgt.pos.x, tgt.pos.y,
+              colorForElement(atk.element), hit)); // 투사체 글로우는 원소색 유지
         } else {
-          _strikes[ev.attackerId] = _Strike(); // 근접 잽 트리거
-          if (tgt != null) {
-            _sparks.add(_Spark(tgt.pos.x, tgt.pos.y, Colors.white)); // 근접 즉시 임팩트
-          }
+          _strikes[ev.attackerId] = _Strike();
+          _pushHit(hit); // 근접 즉시 임팩트
         }
       }
       // 데미지 숫자: 피격 즉시(HP바 동기) victim 위치에.
@@ -200,13 +207,13 @@ class BattleGame extends FlameGame {
     // 에이징·만료(매 프레임, 렌더 타이머).
     for (final p in _projectiles) {
       p.age += dt;
-      if (p.done) _sparks.add(_Spark(p.tx, p.ty, p.color)); // 도착 임팩트
+      if (p.done) _pushHit(p.hit); // 도착 임팩트(캐리한 히트이펙트)
     }
     _projectiles.removeWhere((p) => p.done);
-    for (final s in _sparks) {
-      s.age += dt;
+    for (final h in _hitEffects) {
+      h.age += dt;
     }
-    _sparks.removeWhere((s) => s.age >= _Spark.duration);
+    _hitEffects.removeWhere((h) => h.age >= HitEffect.life);
     _strikes.removeWhere((_, st) {
       st.age += dt;
       return st.age >= _Strike.duration;
@@ -225,6 +232,11 @@ class BattleGame extends FlameGame {
     _bursts.removeWhere((b) => b.age >= _Burst.duration);
   }
 
+  void _pushHit(HitEffect h) {
+    _hitEffects.add(h);
+    enforceHitCap(_hitEffects, kHitCap);
+  }
+
   @override
   void render(Canvas canvas) {
     super.render(canvas);
@@ -238,7 +250,7 @@ class BattleGame extends FlameGame {
     _drawEntities(canvas, vp);
     _drawGhosts(canvas, vp);
     _drawProjectiles(canvas, vp);
-    _drawSparks(canvas, vp);
+    _drawHitEffects(canvas, vp);
     _drawBursts(canvas, vp);
     _drawShields(canvas, vp);
     _drawDamageNumbers(canvas, vp);
@@ -444,21 +456,9 @@ class BattleGame extends FlameGame {
     }
   }
 
-  void _drawSparks(Canvas canvas, BattleViewport vp) {
-    for (final s in _sparks) {
-      final prog = s.age / _Spark.duration;
-      final a = (1 - prog).clamp(0.0, 1.0);
-      final sc = vp.scaleAt(s.y);
-      final ground = vp.logicalToScreen(Vec2(s.x, s.y));
-      final c = Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, 14 * sc));
-      final rad = (5 + 16 * prog) * sc; // 확장
-      canvas.drawCircle(
-          c,
-          rad,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.0 * sc
-            ..color = s.color.withValues(alpha: a));
+  void _drawHitEffects(Canvas canvas, BattleViewport vp) {
+    for (final h in _hitEffects) {
+      drawHitEffect(canvas, h, vp);
     }
   }
 
@@ -646,24 +646,16 @@ class _Ghost {
   _Ghost(this.x, this.y, this.color, this.icon, this.isStructure);
 }
 
-/// 렌더 전용 투사체(구조물 발사). 머즐→타깃 비행 후 도착 스파크.
+/// 렌더 전용 투사체(구조물 발사). 머즐→타깃 비행 후 도착 시 히트이펙트.
 class _Projectile {
   static const double travel = 0.16; // 초
   final double sx, sy, tx, ty;
-  final Color color;
+  final Color color; // 투사체 글로우 색(기존)
+  final HitEffect hit; // 도착 시 스폰할 히트이펙트(attacker 정보 캐리)
   double age = 0;
-  _Projectile(this.sx, this.sy, this.tx, this.ty, this.color);
+  _Projectile(this.sx, this.sy, this.tx, this.ty, this.color, this.hit);
   double get t => (age / travel).clamp(0.0, 1.0);
   bool get done => age >= travel;
-}
-
-/// 렌더 전용 임팩트 스파크(확장·페이드).
-class _Spark {
-  static const double duration = 0.22;
-  final double x, y;
-  final Color color;
-  double age = 0;
-  _Spark(this.x, this.y, this.color);
 }
 
 /// 렌더 전용 근접 잽 모션(windup→strike→recoil), 발사 시 트리거.
