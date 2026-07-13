@@ -20,9 +20,9 @@ void main() {
       final c2 = dominantColorFromRgba(rgba, 8, 8);
       expect(c1, isNotNull);
       expect(c1, equals(c2)); // 결정적: 같은 bytes → 같은 Color
-      expect(c1!.red, greaterThan(200));
-      expect(c1.green, greaterThan(180));
-      expect(c1.blue, lessThan(90));
+      expect(c1!.r, greaterThan(200 / 255)); // .r/.g/.b = 0.0~1.0(신 Color API)
+      expect(c1.g, greaterThan(180 / 255));
+      expect(c1.b, lessThan(90 / 255));
     });
 
     test('전부 투명 → null(폴백 신호)', () {
@@ -37,7 +37,7 @@ void main() {
       }
       final c = dominantColorFromRgba(u, 4, 4);
       expect(c, isNotNull);
-      expect(c!.blue, greaterThan(c.red)); // 파랑 우세(채도 가중)
+      expect(c!.b, greaterThan(c.r)); // 파랑 우세(채도 가중)
     });
   });
 
