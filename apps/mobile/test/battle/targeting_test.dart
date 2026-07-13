@@ -61,10 +61,19 @@ void main() {
     expect(unit.state, EntityState.attacking); // 최종 같은 편 + 사거리 도달
   });
 
-  test('사거리 안이라도 강 건너편이면 공격 안 하고 이동(same-side 게이트)', () {
-    // 강 띠 양쪽, 거리 17 < range(22) 이지만 반대편 → attacking 아님
-    final unit = _u(1, Owner.me, const Vec2(72, 335), speed: 40);
-    final enemyAcross = _u(2, Owner.ai, const Vec2(72, 318));
+  // ⚠️ before/after(의도 변경): fix#1 전 이 케이스는 same-side 게이트가 다리 위에서도
+  // 막아 moving(교착 버그)였다. fix#1: 둘 다 onBridge → sameSide 우회 → attacking.
+  test('다리 위 강 양쪽 + 사거리 내 → 교전(다리 국소 우회)', () {
+    final unit = _u(1, Owner.me, const Vec2(72, 335), speed: 40);   // 다리(x=72) 위, 강 남
+    final enemyAcross = _u(2, Owner.ai, const Vec2(72, 318));       // 다리 위, 강 북
+    expect(unit.pos.distanceTo(enemyAcross.pos), lessThan(unit.range)); // 17 < 22
+    stepToward(unit, enemyAcross);
+    expect(unit.state, EntityState.attacking);
+  });
+
+  test('개활지 강 양쪽 + 사거리 내 → 공격 안 함(강-건너 규칙 보존; 다리 밖)', () {
+    final unit = _u(1, Owner.me, const Vec2(180, 335), speed: 40);  // x=180=다리 밖
+    final enemyAcross = _u(2, Owner.ai, const Vec2(180, 318));
     expect(unit.pos.distanceTo(enemyAcross.pos), lessThan(unit.range));
     stepToward(unit, enemyAcross);
     expect(unit.state, EntityState.moving);

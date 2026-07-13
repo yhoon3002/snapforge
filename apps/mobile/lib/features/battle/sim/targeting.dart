@@ -59,8 +59,10 @@ Vec2 moveGoal(Entity unit, Entity target) {
 /// 타깃을 향해 한 틱 이동/공격. 같은 편+사거리 내면 attacking(정지), 아니면 라우팅 이동.
 /// 강 구간에서는 x를 다리 폭으로 하드 클램프(코너 컷 방지).
 void stepToward(Entity unit, Entity target) {
-  final sameSide = BattleField.sameSide(unit.pos, target.pos);
-  if (sameSide && unit.pos.distanceTo(target.pos) <= unit.range) {
+  // 교전 허용: 같은 편 또는 둘 다 다리 위(다리 국소 우회 — 개활지 강-건너 규칙 보존).
+  final canEngage = BattleField.sameSide(unit.pos, target.pos) ||
+      (BattleField.onBridge(unit.pos) && BattleField.onBridge(target.pos));
+  if (canEngage && unit.pos.distanceTo(target.pos) <= unit.range) {
     unit.state = EntityState.attacking;
     return;
   }

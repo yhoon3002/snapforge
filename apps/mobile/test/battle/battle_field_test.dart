@@ -31,4 +31,12 @@ void main() {
     expect(BattleField.inRiverBand(const Vec2(0, 320)), isTrue);
     expect(BattleField.inRiverBand(const Vec2(0, 400)), isFalse);
   });
+  test('onBridge: 다리 위 true, x/y 경계, 개활지 강변 false', () {
+    expect(BattleField.onBridge(const Vec2(72, 320)), isTrue);   // 다리 중앙
+    expect(BattleField.onBridge(const Vec2(100, 320)), isTrue);  // x경계(+28)
+    expect(BattleField.onBridge(const Vec2(101, 320)), isFalse); // x경계 밖
+    expect(BattleField.onBridge(const Vec2(72, 344)), isTrue);   // y경계(+24)
+    expect(BattleField.onBridge(const Vec2(72, 345)), isFalse);  // y band 밖
+    expect(BattleField.onBridge(const Vec2(180, 320)), isFalse); // 개활지 강변
+  });
 }

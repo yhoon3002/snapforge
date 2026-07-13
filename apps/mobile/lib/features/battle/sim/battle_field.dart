@@ -73,6 +73,9 @@ class BattleField {
     return x.clamp(b - bridgeHalfWidth, b + bridgeHalfWidth);
   }
 
+  /// 다리 위(강 띠 ∩ 다리 폭). 교전-존 우회 판정(다리 국소).
+  static bool onBridge(Vec2 p) => inRiverBand(p) && nearBridgeX(p.x);
+
   static double _kingY(Owner o) =>
       o == Owner.ai ? 48 : BattleConfig.fieldH - 48;
   static double _towerY(Owner o) =>
