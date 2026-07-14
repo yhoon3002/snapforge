@@ -130,15 +130,12 @@ void main() {
     print(r.dump);
     expect(r.opposingEngaged, isTrue, reason: '원거리가 정지 사격 상태에 진입해야 검증 가능');
     // engageTick 필드를 maxDrift로 재사용: 앵커면 변위 작음.
-    // ⚠️ 의도 변경(before/after) — 소프트 앵커(kAnchorSoftRatio=0.2) 도입에 따른 갱신:
-    //   BEFORE(완전벽): drift ≤ 10(=unitCollisionRadius) — 앵커 0% 밀림 단언.
-    //   AFTER(소프트 앵커): 앵커가 뒤 근접의 지속 압력에 소량(bounded) 밀림.
-    //     실측 steady-state drift=11px(>10). CR식 소프트 앵커는 완전벽이 아니라
-    //     "조금 밀리되 자리를 대체로 지킴". bound를 uu(=2*unitCollisionRadius=20,
-    //     1 유닛 지름)로 갱신 — 여전히 강한 가드: 밀려-이탈(원안 오검출 시 drift 130px)이
-    //     아니라 1 유닛 지름 내 소폭 유지임을 단언. (soft-anchor task-1 참조.)
-    expect(r.engageTick!, lessThanOrEqualTo(20),
-        reason: '정지 사격 원거리 변위(px)가 소폭이어야(소프트 앵커, ≤ uu). drift=${r.engageTick}');
+    // 요구사항 = "정지 사격 원거리가 자리를 지킴": drift ≤ 10(=unitCollisionRadius,
+    // 1 유닛 반경) 이내 소폭 유지. 소프트 앵커(kAnchorSoftRatio)는 이 ≤10 가드에
+    // 맞춰 조정됐다 — 상수가 가드에 맞춰야지 가드를 상수에 맞춰 느슨히 하지 않는다.
+    // 실제 밀림 압력은 접선 슬라이드(kSlideStrength)가 흡수하므로 앵커는 작아도 됨.
+    expect(r.engageTick!, lessThanOrEqualTo(10),
+        reason: '정지 사격 원거리 변위(px)가 소폭이어야(소프트 앵커, ≤ unitCollisionRadius). drift=${r.engageTick}');
     expect(run().engageTick, r.engageTick); // 결정성
   });
 
