@@ -151,7 +151,7 @@ class BattleSim {
       }
       if (target == null || !target.isAlive) continue;
       if (e.pos.distanceTo(target.pos) > e.range) continue;
-      if (!BattleField.sameSide(e.pos, target.pos)) continue; // 강 건너 공격 불가(v1: 구조물 포함)
+      if (!BattleField.canEngage(e.pos, target.pos)) continue; // 강 건너 공격 불가(다리 위는 예외; 구조물은 onBridge=false라 sameSide 그대로)
       if (e.attackCooldownTicks > 0) {
         e.attackCooldownTicks--;
         continue;

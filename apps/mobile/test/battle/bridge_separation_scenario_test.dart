@@ -18,7 +18,8 @@ class _Run {
   final String dump;                 // ASCII 스냅샷 누적
   final bool opposingEngaged;        // 양 진영 비구조 유닛이 서로 attacking(교전)한 적 있나
   final int? engageTick;             // 최초 교전 틱
-  _Run(this.dump, this.opposingEngaged, this.engageTick);
+  final bool anyDamage;              // 비구조 유닛이 실제 데미지를 입은 적 있나(hp<maxHp) — state-only 가드가 놓친 무데미지 교착 탐지
+  _Run(this.dump, this.opposingEngaged, this.engageTick, {this.anyDamage = false});
 }
 
 /// me/ai 덱 + 배치(owner,pos,tick) 목록으로 sim 구동. every 30틱 ASCII 덤프.
@@ -28,6 +29,7 @@ _Run _run(DeckSpec me, DeckSpec ai,
   final buf = StringBuffer();
   var engaged = false;
   int? engageTick;
+  var anyDamage = false;
   for (var t = 0; t < ticks; t++) {
     for (final (isMe, pos, dt) in deploys) {
       if (dt == t) {
@@ -43,9 +45,14 @@ _Run _run(DeckSpec me, DeckSpec ai,
     final meAtk = es.any((e) => e.owner.name == 'me' && e.state == 'attacking');
     final aiAtk = es.any((e) => e.owner.name == 'ai' && e.state == 'attacking');
     if (!engaged && meAtk && aiAtk) { engaged = true; engageTick = t; }
+    // 실제 데미지 교환 탐지: 비구조 유닛이 한 번이라도 hp<maxHp면 교전이 데미지를
+    // 냈다는 뜻(attacking-무데미지 교착이면 영원히 false). state-only 가드의 사각 보완.
+    if (sim.state.entities.any((e) => !e.isStructure && e.hp < e.maxHp)) {
+      anyDamage = true;
+    }
     if (t % 30 == 0) buf.write('t$t\n${sim.state.debugAsciiField()}\n');
   }
-  return _Run(buf.toString(), engaged, engageTick);
+  return _Run(buf.toString(), engaged, engageTick, anyDamage: anyDamage);
 }
 
 void main() {
@@ -59,14 +66,15 @@ void main() {
     print(r.dump);
     expect(r.opposingEngaged, isTrue,
         reason: '다리에서 양측 교전이 일어나야(교착 아님). engageTick=${r.engageTick}');
+    expect(r.anyDamage, isTrue,
+        reason: '다리 교전이 실제 데미지를 교환해야(attacking-무데미지 아님)');
     expect(run().dump, r.dump); // 결정성
-    // FINDING(별도 hp-trace로 확인, 이 가드는 못 잡음): 두 유닛이 정확히 강
-    // 중심선(riverY=320)을 사이에 두고 onBridge로 'attacking' 진입하면 hp가
-    // 영구히 불변(무데미지 교착) — targeting.dart의 canEngage(stepToward)는
-    // sameSide||onBridge지만 battle_sim.dart:~154의 실제 데미지 단계는
-    // sameSide만 검사해 onBridge 예외가 없다. T1이 "얼어붙어 걷기만" 증상은
-    // 고쳤지만 실제 전투 해소는 여전히 막혀있는 별개의 회귀. task-3-report.md
-    // 참조.
+    // (T3 finding A, T4에서 해소) 이전엔 두 유닛이 강 중심선(riverY=320)을 사이에
+    // 두고 onBridge로 'attacking' 진입하면 hp가 영구 불변(무데미지 교착)이었다 —
+    // targeting.dart(stepToward)는 sameSide||onBridge를 봤으나 battle_sim.dart의
+    // 실제 데미지 게이트는 sameSide만 검사해 onBridge 예외가 없었기 때문. T4가
+    // 두 게이트를 공유 BattleField.canEngage로 단일화해 다리 유닛이 실제 데미지를
+    // 교환하게 했고, 위 anyDamage 가드가 이 회귀를 상시 방지한다. task-4-report.md 참조.
   });
 
   test('S2 원거리 밀림 고정: 정지 사격 원거리 pos가 전진 근접에 밀리지 않음', () {
@@ -141,29 +149,67 @@ void main() {
       UnitSpec(cardId: 'm2', element: CardElement.metal, attack: 40,
           health: 60, speed: 30, special: 10, cost: 1),
     ]);
-    _Run run() => _run(me, _deck(AttackType.melee), [
-          (true, const Vec2(72, 420), 1),
-          (true, const Vec2(72, 450), 8),
-          (false, const Vec2(72, 240), 1),
-        ], 300);
+    // ⚠️ r0 좌표 수정(T3 finding C): 원안 (72,450)은 아군 다리타워 중심 (72,448)에서
+    // 2px라 분리반경(unitCollisionRadius+towerObstacleRadius=34) 안에서 타워 남쪽
+    // 축상으로 영구 고정됐다. 타워 북쪽(강 쪽)·중심에서 38px(>24) 떨어진 (72,410)로
+    // 이동 — 다리 x=72·me 배치구역 유지, 앞 유닛 m0(72,420) 뒤에서 병목으로 진입.
+    const r0Deploy = Vec2(72, 410);
+    // r0(id9) per-tick y 추적: A 수정으로 앞 유닛이 죽으면 r0가 전진하는지(finding B),
+    // 아니면 여전히 비트-동일 pos로 영구 동결하는지 관측(coarse ASCII로는 못 봄).
+    _Run run() {
+      final sim = BattleSim(meDeck: me, aiDeck: _deck(AttackType.melee), seed: 7);
+      final deploys = <(bool, Vec2, int)>[
+        (true, const Vec2(72, 420), 1),
+        (true, r0Deploy, 8),
+        (false, const Vec2(72, 240), 1),
+      ];
+      final buf = StringBuffer();
+      var engaged = false; var anyDamage = false;
+      final r0y = <double>[]; // deploy(tick8) 이후 r0 y
+      for (var t = 0; t < 300; t++) {
+        for (final (isMe, pos, dt) in deploys) {
+          if (dt == t) {
+            final hand = isMe ? sim.state.meHand : sim.state.aiHand;
+            if (hand.isNotEmpty) {
+              final inp = DeployInput(cardId: hand.first, pos: pos, tick: t);
+              isMe ? sim.applyInput(inp) : sim.deployAi(inp);
+            }
+          }
+        }
+        sim.tick();
+        final es = sim.state.entities.where((e) => !e.isStructure).toList();
+        final meAtk = es.any((e) => e.owner.name == 'me' && e.state == 'attacking');
+        final aiAtk = es.any((e) => e.owner.name == 'ai' && e.state == 'attacking');
+        if (!engaged && meAtk && aiAtk) engaged = true;
+        if (sim.state.entities.any((e) => !e.isStructure && e.hp < e.maxHp)) {
+          anyDamage = true;
+        }
+        for (final e in es) {
+          if (e.cardId == 'r0') r0y.add(e.pos.y);
+        }
+        if (t % 30 == 0) buf.write('t$t\n${sim.state.debugAsciiField()}\n');
+      }
+      // engageTick 필드를 r0 순전진(deploy y - 최종 y, px)으로 재사용: 양수면 강 쪽
+      // 전진, ~0이면 정체. 마지막 120틱 전부 비트-동일이면 "동결"로 판정.
+      final r0Advance = r0y.isEmpty ? 0 : (r0Deploy.y - r0y.last).round();
+      final tail = r0y.length >= 120 ? r0y.sublist(r0y.length - 120) : r0y;
+      final r0Frozen = tail.isNotEmpty && tail.every((v) => v == tail.first);
+      buf.write('r0: samples=${r0y.length} '
+          'firstY=${r0y.isEmpty ? "-" : r0y.first} lastY=${r0y.isEmpty ? "-" : r0y.last} '
+          'advance=${r0Advance}px frozenTail120=$r0Frozen\n');
+      return _Run(buf.toString(), engaged, r0Advance, anyDamage: anyDamage);
+    }
     final r = run();
     // ignore: avoid_print
     print(r.dump);
-    // 가드: 최종적으로 교전이 일어남(모든 유닛이 다리 앞에서 영구 정체하지 않음).
+    // 가드: 최종적으로 교전이 일어남(누군가 교전 도달) + 데미지 실제 교환(A 해소).
     expect(r.opposingEngaged, isTrue, reason: '병목이 영구 정체가 아니어야(누군가 교전 도달)');
+    expect(r.anyDamage, isTrue, reason: '병목 교전이 실제 데미지를 교환해야(A 해소)');
+    // 뒤 유닛(r0) 정체 없음: A 수정으로 앞 유닛이 죽어 r0가 강 쪽으로 전진해야 한다.
+    // engageTick 필드에 r0 순전진(px)을 실었다 — 양수(전진)여야 finding B 해소.
+    expect(r.engageTick!, greaterThan(0),
+        reason: 'A 수정 후 앞 유닛 사망→뒤 유닛(r0) 전진해야(영구 동결 아님). advance=${r.engageTick}px');
     expect(run().dump, r.dump); // 결정성
-    // FINDING(가드는 못 잡음 — m0/ai가 attacking에 들어가면 opposingEngaged=true라
-    // 통과하지만, 이 가드가 검증하려던 "뒤 유닛(r0) 정체 없음"은 실제로는
-    // 위반된다): r0(원거리, tick8 배치)는 3000틱(=100초, 매치 전체보다 김)까지
-    // id-trace로 추적해도 (72.0,358.6)에서 비트단위로 영구 동결 — m0가 다리에서
-    // 먼저 앵커(attacking, 위 hp 동결 버그로 죽지도 않음)하면 r0는 그 뒤에서
-    // unitCollisionRadius*2(=20) 경계까지만 접근 가능하고 그 이상 못 감(유닛-유닛
-    // 분리가 항상 y축 전용이라 옆으로 돌아갈 방법이 없음). "일부는 교전 도달"
-    // 가드는 통과해도 뒤따르는 유닛의 진짜 "정체 없음"은 실패 — 실제 설계 갭.
-    // (부가 관찰: r0를 브리프 원좌표 x=72로 그대로 두면 자기 진영 다리타워
-    // 중심(72,448)에서 겨우 2px 떨어진 곳에 배치돼 즉시·영구 장애물 고정(deploy
-    // tick부터 300틱 내내 좌표 불변)까지 발생 — 별개의 더 심한 축상 타워충돌
-    // 버그. task-3-report.md 참조.)
   });
 
   test('S4 다리 끝 삼각교착: 다리 위 유닛이 band 밖 적에게 걸어가 교전(제2 교착 없음)', () {
@@ -177,10 +223,11 @@ void main() {
     print(r.dump);
     expect(r.opposingEngaged, isTrue,
         reason: '다리 끝에서 A가 band 벗어나 B편으로 걸어가 교전해야(제2 교착 없음)');
+    expect(r.anyDamage, isTrue,
+        reason: '다리 끝 교전이 실제 데미지를 교환해야(S1과 같은 무데미지 교착 아님)');
     expect(run().dump, r.dump); // 결정성
-    // FINDING: S1과 동일한 무데미지 교착(위 참조) — hp-trace로 별도 확인함.
-    // 둘 다 'attacking'으로 얼어붙어(제2 삼각교착처럼 보이는 walking-deadlock은
-    // 없음) 이 가드는 통과하지만, hp=60 그대로 200틱 내내 불변 — 실제로는
-    // 전투가 해소되지 않는 영구 스탠드오프.
+    // (T3 finding A, T4에서 해소) 이전엔 S1과 동일한 무데미지 교착 — 둘 다
+    // 'attacking'으로 얼어붙어 hp=60이 220틱 내내 불변인 영구 스탠드오프였다.
+    // canEngage 단일화로 다리 유닛이 실제 데미지를 교환·해소한다(anyDamage 가드).
   });
 }

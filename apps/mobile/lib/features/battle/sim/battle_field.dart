@@ -76,6 +76,10 @@ class BattleField {
   /// 다리 위(강 띠 ∩ 다리 폭). 교전-존 우회 판정(다리 국소).
   static bool onBridge(Vec2 p) => inRiverBand(p) && nearBridgeX(p.x);
 
+  /// 교전 가능: 같은 편 또는 둘 다 다리 위. stepToward(교전 상태)와 battle_sim(데미지 적용)이
+  /// 공유 — 두 게이트 조건을 단일화(리터럴 중복 = 반쪽-fix 구조적 원인 제거).
+  static bool canEngage(Vec2 a, Vec2 b) => sameSide(a, b) || (onBridge(a) && onBridge(b));
+
   static double _kingY(Owner o) =>
       o == Owner.ai ? 48 : BattleConfig.fieldH - 48;
   static double _towerY(Owner o) =>
