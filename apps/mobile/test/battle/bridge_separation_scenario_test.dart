@@ -19,7 +19,9 @@ class _Run {
   final bool opposingEngaged;        // 양 진영 비구조 유닛이 서로 attacking(교전)한 적 있나
   final int? engageTick;             // 최초 교전 틱
   final bool anyDamage;              // 비구조 유닛이 실제 데미지를 입은 적 있나(hp<maxHp) — state-only 가드가 놓친 무데미지 교착 탐지
-  _Run(this.dump, this.opposingEngaged, this.engageTick, {this.anyDamage = false});
+  final bool frozen;                 // (S3) 뒤 유닛이 마지막 120틱 비트-동일 pos로 영구 동결(finding B) — advance>0만으론 못 잡음
+  _Run(this.dump, this.opposingEngaged, this.engageTick,
+      {this.anyDamage = false, this.frozen = false});
 }
 
 /// me/ai 덱 + 배치(owner,pos,tick) 목록으로 sim 구동. every 30틱 ASCII 덤프.
@@ -197,7 +199,8 @@ void main() {
       buf.write('r0: samples=${r0y.length} '
           'firstY=${r0y.isEmpty ? "-" : r0y.first} lastY=${r0y.isEmpty ? "-" : r0y.last} '
           'advance=${r0Advance}px frozenTail120=$r0Frozen\n');
-      return _Run(buf.toString(), engaged, r0Advance, anyDamage: anyDamage);
+      return _Run(buf.toString(), engaged, r0Advance,
+          anyDamage: anyDamage, frozen: r0Frozen);
     }
     final r = run();
     // ignore: avoid_print
@@ -209,6 +212,11 @@ void main() {
     // engageTick 필드에 r0 순전진(px)을 실었다 — 양수(전진)여야 finding B 해소.
     expect(r.engageTick!, greaterThan(0),
         reason: 'A 수정 후 앞 유닛 사망→뒤 유닛(r0) 전진해야(영구 동결 아님). advance=${r.engageTick}px');
+    // ⭐ finding B 판별(advance>0로는 못 잡는 사각): B의 실제 실패모드는 r0가 ~51px
+    // 큐 위치로 전진 후 마지막 120틱을 비트-동일 pos로 영구 동결하는 것 — 그래도
+    // advance>0은 통과한다. frozenTail120 플래그를 직접 부정해 그 동결을 잡는다.
+    expect(r.frozen, isFalse,
+        reason: 'r0가 마지막 120틱 영구 동결 아님 = B 해소. advance=${r.engageTick}px');
     expect(run().dump, r.dump); // 결정성
   });
 
