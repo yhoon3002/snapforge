@@ -48,6 +48,8 @@ class BattleConfig {
   static const double unitCollisionRadius = 10;
   static const double towerObstacleRadius = 24;
   static const int separationIterations = 2;
+  static const double kAnchorSoftRatio = 0.2; // 소프트 앵커: 앵커 흡수 push 비율(0=완전벽,0.5=대칭). S2-바운드.
+  static const double kSlideStrength = 0.5; // 접선 슬라이드: mover 변위의 접선 성분 가중(0=순수분리,1=최대).
 
   // 효과(사이클 C). 시작값(핫리로드 튜닝). special(0~100)에 선형 스케일.
   static const double explodeRadius = 45;

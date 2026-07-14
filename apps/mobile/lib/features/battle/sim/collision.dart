@@ -29,32 +29,21 @@ void separateEntities(List<Entity> all) {
         if (dist >= uu) continue;
         final aAnchor = a.state == EntityState.attacking;
         final bAnchor = b.state == EntityState.attacking;
-        if (dist < 1e-6) {
-          // 완전 겹침: 항상 y축 분리 — x축 누적 드리프트 방지(유닛은 y 방향으로 이동).
-          // me진영(작은 id)은 +y(후방), ai진영은 -y(후방).
-          // 한쪽만 attacking이면 그쪽 앵커(불변)·상대가 전량 변위.
-          final s = a.owner == Owner.me ? 1.0 : -1.0;
-          if (aAnchor && !bAnchor) {
-            b.pos = Vec2(b.pos.x, b.pos.y - s * uu);
-          } else if (bAnchor && !aAnchor) {
-            a.pos = Vec2(a.pos.x, a.pos.y + s * uu);
-          } else {
-            a.pos = Vec2(a.pos.x, a.pos.y + s * uu / 2);
-            b.pos = Vec2(b.pos.x, b.pos.y - s * uu / 2);
-          }
+        final total = dist < 1e-6 ? uu : (uu - dist); // 겹침 해소 총량
+        if (aAnchor != bAnchor) {
+          // 정확히 한쪽만 attacking → 소프트 앵커 + 접선 슬라이드
+          _slideYield(aAnchor ? a : b, aAnchor ? b : a, total);
           continue;
         }
-        final push = (uu - dist) / 2;
-        // 다리(강 띠) 또는 비-다리 모두 y축 방향으로 분리.
-        // y축 우선 분리: x 드리프트 없이 유닛을 진행 방향으로 줄 세움.
-        // b가 밀리는 y 방향(현 대칭과 동일): a가 더 북(작은 y)이면 b는 +y(남)로.
-        final bDir = a.pos.y <= b.pos.y ? 1.0 : -1.0;
-        if (aAnchor && !bAnchor) {
-          b.pos = Vec2(b.pos.x, b.pos.y + bDir * 2 * push); // a 앵커, b 전량
-        } else if (bAnchor && !aAnchor) {
-          a.pos = Vec2(a.pos.x, a.pos.y - bDir * 2 * push); // b 앵커, a 전량
+        // 둘 다 moving 또는 둘 다 attacking → 현행 y-축 대칭(무변경)
+        if (dist < 1e-6) {
+          final s = a.owner == Owner.me ? 1.0 : -1.0;
+          a.pos = Vec2(a.pos.x, a.pos.y + s * uu / 2);
+          b.pos = Vec2(b.pos.x, b.pos.y - s * uu / 2);
         } else {
-          a.pos = Vec2(a.pos.x, a.pos.y - bDir * push); // 대칭(현행)
+          final push = (uu - dist) / 2;
+          final bDir = a.pos.y <= b.pos.y ? 1.0 : -1.0;
+          a.pos = Vec2(a.pos.x, a.pos.y - bDir * push);
           b.pos = Vec2(b.pos.x, b.pos.y + bDir * push);
         }
       }
@@ -86,4 +75,25 @@ void separateEntities(List<Entity> all) {
       u.pos = p;
     }
   }
+}
+
+/// 소프트 앵커 + 접선 슬라이드. 앵커=소량(radial back), mover=목표 향해 앵커를 돌아가는
+/// 접선으로 전량. total=겹침 해소량(uu-dist, 완전겹침이면 uu).
+/// ⚠️ mover.facing 무변경(변위만 접선, 의도 불변) — pos만 씀.
+void _slideYield(Entity anchor, Entity mover, double total) {
+  const r = BattleConfig.kAnchorSoftRatio;
+  const k = BattleConfig.kSlideStrength;
+  var radial = mover.pos - anchor.pos; // anchor→mover(밀어내기)
+  radial = radial.length < 1e-6 ? const Vec2(0, 1) : radial.normalized();
+  final t1 = Vec2(-radial.y, radial.x);
+  final t2 = Vec2(radial.y, -radial.x);
+  final f = mover.facing;
+  final dot = t1.x * f.x + t1.y * f.y; // Vec2에 dot 없음 — 수동
+  final tangent = dot.abs() < 1e-9
+      ? (mover.id.isEven ? t1 : t2) // facing⊥radial → id tie-break(결정적)
+      : (dot > 0 ? t1 : t2); // facing 쪽으로 돎
+  var dir = radial.scale(1 - k) + tangent.scale(k);
+  dir = dir.length < 1e-6 ? radial : dir.normalized();
+  anchor.pos = anchor.pos + radial.scale(-r * total); // 앵커 소량(mover 반대편)
+  mover.pos = mover.pos + dir.scale((1 - r) * total); // mover 전량(분리+슬라이드 blend)
 }
