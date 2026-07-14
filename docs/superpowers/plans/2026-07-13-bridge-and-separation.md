@@ -418,6 +418,84 @@ git commit -m "test(battle): 다리/분리 시나리오 4종(S1 교착해소·S2
 
 ---
 
+### Task 4: fix#1 완성 — 전투 게이트 다리-우회 + 공유 canEngage + 가드 강화 (corrective)
+
+**배경(T3 finding A):** fix#1(T1)은 `stepToward` **교전 상태** 게이트만 다리-우회했으나, `battle_sim.dart:154` **전투/데미지** 스텝에 별도 `sameSide` 게이트가 있어 다리 유닛이 `attacking`은 되지만 **데미지 0**(불가시 교착). 리터럴 중복이 반쪽-fix의 구조적 원인 → **공유 함수로 단일화.**
+
+**Files:**
+- Modify: `apps/mobile/lib/features/battle/sim/battle_field.dart` (canEngage 추가)
+- Modify: `apps/mobile/lib/features/battle/sim/targeting.dart` (stepToward → canEngage)
+- Modify: `apps/mobile/lib/features/battle/sim/battle_sim.dart:154` (전투 게이트 → canEngage)
+- Modify: `apps/mobile/test/battle/bridge_separation_scenario_test.dart` (S1/S4 가드 HP-기반 + S3 좌표)
+
+**Interfaces:**
+- Produces: `BattleField.canEngage(Vec2 a, Vec2 b) -> bool` (= sameSide || (onBridge&&onBridge)). targeting·battle_sim 공유.
+
+- [ ] **Step 1: Finding A 재현(강화 가드가 red) — S1 HP-기반 가드 추가**
+
+`bridge_separation_scenario_test.dart`의 `_Run`에 `anyDamage` 필드 추가, `_run` 루프에 기록:
+```dart
+        if (sim.state.entities.any((e) => !e.isStructure && e.hp < e.maxHp)) {
+          anyDamage = true;
+        }
+```
+(`_Run` 생성자·`_run` 반환에 `anyDamage` 배선.) S1 테스트에 가드 추가:
+```dart
+    expect(r.anyDamage, isTrue, reason: '다리 교전이 실제 데미지를 교환해야(attacking-무데미지 아님)');
+```
+Run: `cd /Users/lim_younghoon/Desktop/snapforge/apps/mobile && flutter test test/battle/bridge_separation_scenario_test.dart`
+Expected: **FAIL** — S1의 `anyDamage=false`(다리 유닛이 attacking이나 :154 게이트가 데미지 차단 = Finding A 재현).
+
+- [ ] **Step 2: canEngage 추출 + 두 게이트 단일화**
+
+`battle_field.dart`의 `onBridge` 아래 추가:
+```dart
+  /// 교전 가능: 같은 편 또는 둘 다 다리 위. stepToward(교전 상태)와 battle_sim(데미지 적용)이
+  /// 공유 — 두 게이트 조건을 단일화(리터럴 중복 = 반쪽-fix 구조적 원인 제거).
+  static bool canEngage(Vec2 a, Vec2 b) => sameSide(a, b) || (onBridge(a) && onBridge(b));
+```
+`targeting.dart` `stepToward`의 T1 인라인 조건을 공유 함수로:
+```dart
+  final canEngage = BattleField.canEngage(unit.pos, target.pos);
+  if (canEngage && unit.pos.distanceTo(target.pos) <= unit.range) {
+    unit.state = EntityState.attacking;
+    return;
+  }
+```
+`battle_sim.dart:154`를 교체:
+```dart
+      if (!BattleField.canEngage(e.pos, target.pos)) continue; // 강 건너 공격 불가(다리 위는 예외)
+```
+(⚠️ 구조물은 onBridge=false라 타워 교전은 sameSide 그대로 = 무변경. 유닛-유닛 다리 교전만 열림.)
+
+- [ ] **Step 3: S3 좌표 수정 + S1/S4 HP 가드**
+
+S3 deploy `(72, 450)`는 아군 타워와 겹쳐 obstacle-lock(finding C). `BattleField.towersFor(Owner.me)` 위치를 확인해 **towerObstacleRadius(24) 밖**의 좌표로 이동(예: 다리 x=72 유지하되 타워 y에서 충분히 떨어진 y, 또는 x를 타워 x에서 오프셋). S4 테스트에도 `expect(r.anyDamage, isTrue)` 추가(다리 끝에서 걸어가 실제 교전).
+
+- [ ] **Step 4: 재실행 — A 해소 확인 / B·C 관찰 / 결정성 / 전 스위트**
+
+Run: `cd /Users/lim_younghoon/Desktop/snapforge/apps/mobile && flutter test test/battle/bridge_separation_scenario_test.dart -r expanded`
+- **A 해소**: S1/S4 `anyDamage=true`(다리 유닛 데미지 교환) + 최종 사망 발생.
+- **B 재판정**: S3에서 A 수정 후 **뒤 유닛이 영구 정체하는지 관찰**(front 사망→rear 전진 = 해소 예상). 여전히 비트-동일 pos로 수백 틱 정체면 → **STOP·보고**(B 실재, 라우팅 논의). 보고서에 S3 dump + 정체 여부/틱 명시.
+- **C 해소**: S3 배치가 타워 obstacle-lock 안 됨.
+Run(전체): `flutter test test/battle/ && flutter analyze lib/features/battle/ test/battle/bridge_separation_scenario_test.dart`
+Expected: 전부 PASS(골든 결정성 `runScenario()==runScenario()` 포함) · analyze 클린. **B가 정체로 판정되면 그 시나리오만 STOP·보고**(가드 약화 금지).
+
+- [ ] **Step 5: Commit**
+```bash
+git add apps/mobile/lib/features/battle/sim/battle_field.dart \
+        apps/mobile/lib/features/battle/sim/targeting.dart \
+        apps/mobile/lib/features/battle/sim/battle_sim.dart \
+        apps/mobile/test/battle/bridge_separation_scenario_test.dart
+git commit -m "fix(battle): 전투 게이트도 다리-우회 — canEngage 공유로 반쪽-fix 완성(다리 유닛 실제 교전)
+
+T3 finding A: stepToward 교전게이트만 우회했고 battle_sim:154 데미지게이트는 sameSide라
+다리 유닛이 attacking-무데미지 교착. sameSide||(onBridge&&onBridge)를 canEngage로 추출해
+targeting/battle_sim 단일화. 시나리오 가드를 HP-기반으로 강화(state-only가 A를 놓쳤음)."
+```
+
+---
+
 ## Self-Review (완료)
 **Spec 커버리지:** #1 onBridge 교전존(T1) ✓ · #2 state앵커 yield(T2) ✓ · targeting:64 뒤집기+before/after(T1) ✓ · 개활지 보존(T1) ✓ · asymmetric+기존 collision 그린(T2) ✓ · 시나리오 S1–S4 가드+덤프(T3) ✓ · chokepoint/삼각교착 실행·관찰(T3, 가드+유저 육안) ✓ · 골든 재생성 불필요(§Global) ✓ · 결정성(각 시나리오 run()==run())✓.
 
