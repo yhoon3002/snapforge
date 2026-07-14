@@ -13,6 +13,33 @@ DeckSpec _deck(AttackType t) => DeckSpec([
             attackType: t)
     ]);
 
+/// S5 트리거용 me 혼성 덱: 첫 카드=원거리 앵커(r0), 나머지=근접 후속(m1..m7).
+/// ⚠️ 브리프 S5/S5-2 원안은 me 덱을 `_deck(AttackType.ranged)`로 명시했으나, 그러면
+/// me 유닛이 전부 원거리라 시나리오 주석이 요구하는 "근접 후속"이 존재할 수 없다
+/// (meleeId가 영원히 미설정 → crossing 원천 불가). 이는 슬라이드 강도와 무관한
+/// 트리거 구성 오류이므로, 시나리오 주석의 의도("me 원거리 앵커 + me 근접 후속")
+/// 그대로 첫 카드=원거리·나머지=근접인 혼성 덱을 쓴다 — S2/S3와 동일한
+/// "트리거 조정, 가드(crossing+engage) 불변" 패턴. hand.first는 tick1=r0 배치 후
+/// 큐가 순환해 다음 배치부터 m1,m2..가 나온다(homogeneous 스탯 유지).
+const _meMixed = DeckSpec([
+  UnitSpec(cardId: 'r0', element: CardElement.metal, attack: 40, health: 60,
+      speed: 30, special: 10, cost: 1, attackType: AttackType.ranged),
+  UnitSpec(cardId: 'm1', element: CardElement.metal, attack: 40, health: 60,
+      speed: 30, special: 10, cost: 1),
+  UnitSpec(cardId: 'm2', element: CardElement.metal, attack: 40, health: 60,
+      speed: 30, special: 10, cost: 1),
+  UnitSpec(cardId: 'm3', element: CardElement.metal, attack: 40, health: 60,
+      speed: 30, special: 10, cost: 1),
+  UnitSpec(cardId: 'm4', element: CardElement.metal, attack: 40, health: 60,
+      speed: 30, special: 10, cost: 1),
+  UnitSpec(cardId: 'm5', element: CardElement.metal, attack: 40, health: 60,
+      speed: 30, special: 10, cost: 1),
+  UnitSpec(cardId: 'm6', element: CardElement.metal, attack: 40, health: 60,
+      speed: 30, special: 10, cost: 1),
+  UnitSpec(cardId: 'm7', element: CardElement.metal, attack: 40, health: 60,
+      speed: 30, special: 10, cost: 1),
+]);
+
 /// 시나리오 실행 결과(육안+가드).
 class _Run {
   final String dump;                 // ASCII 스냅샷 누적
@@ -241,5 +268,115 @@ void main() {
     // (T3 finding A, T4에서 해소) 이전엔 S1과 동일한 무데미지 교착 — 둘 다
     // 'attacking'으로 얼어붙어 hp=60이 220틱 내내 불변인 영구 스탠드오프였다.
     // canEngage 단일화로 다리 유닛이 실제 데미지를 교환·해소한다(anyDamage 가드).
+  });
+
+  test('S5 타워앞 원거리+근접후속: 근접이 원거리를 빗겨 지나가 교전(막힘 아님)', () {
+    // me 원거리가 적 타워(ai lane y≈192) 사거리서 사격(anchored) + me 근접 후속.
+    // ⚠️ 트리거 조정: (1) me 덱=_meMixed(원거리 앵커+근접 후속) — 위 주석 참조.
+    // (2) 근접 배치 좌표·틱 = 원거리 사격 앵커(~y247, ~tick130) 이후·원거리 생존
+    // 창(타워가 ~tick200에 원거리 사살) 안에 근접이 도달·교전하도록 조정
+    // (deployY≈336/tick≈40). 가드(crossed+engaged)는 브리프 원안 그대로 불변.
+    const meleeDeployY = 336.0; // me 스폰 라인(강 바로 남). 원거리(y360→247) 뒤에서 추격.
+    const meleeDeployTick = 40; // 원거리 앵커 진입 후·생존 창 내 도달하도록 이른 후속.
+    ({String dump, bool crossed, bool meleeEngaged, int? crossTick, int? engageTick})
+        run() {
+      final sim = BattleSim(meDeck: _meMixed, aiDeck: _deck(AttackType.melee), seed: 7);
+      sim.applyInput(DeployInput(cardId: sim.state.meHand.first,
+          pos: const Vec2(72, 360), tick: 1)); // 원거리: 다리 x, me 남
+      final buf = StringBuffer();
+      var crossed = false; var meleeEngaged = false;
+      int? crossTick; int? engageTick;
+      int? rangedId; int? meleeId;
+      for (var t = 0; t < 420; t++) {
+        if (t == meleeDeployTick) { // 원거리가 전진해 타워 사격 진입한 뒤 근접 후속
+          sim.applyInput(DeployInput(cardId: sim.state.meHand.first,
+              pos: const Vec2(72, meleeDeployY), tick: t));
+        }
+        sim.tick();
+        final me = sim.state.entities
+            .where((e) => !e.isStructure && e.owner.name == 'me').toList();
+        // 원거리=먼저 소환(작은 id)·attacking / 근접=나중(큰 id).
+        for (final e in me) {
+          if (e.attackType.name == 'ranged') rangedId ??= e.id;
+          if (e.attackType.name == 'melee') meleeId ??= e.id;
+        }
+        final ranged = me.where((e) => e.id == rangedId);
+        final melee = me.where((e) => e.id == meleeId);
+        if (ranged.isNotEmpty && melee.isNotEmpty) {
+          // crossing: 근접 y가 원거리 y보다 작아짐(북으로 지나침; me는 북진=y감소).
+          if (melee.first.pos.y < ranged.first.pos.y) {
+            crossed = true;
+            crossTick ??= t;
+          }
+          if (crossed && melee.first.state == 'attacking') {
+            meleeEngaged = true;
+            engageTick ??= t;
+          }
+        }
+        if (t % 60 == 0) buf.write('t$t\n${sim.state.debugAsciiField()}\n');
+      }
+      return (dump: buf.toString(), crossed: crossed, meleeEngaged: meleeEngaged,
+          crossTick: crossTick, engageTick: engageTick);
+    }
+    final r = run();
+    // ignore: avoid_print
+    print(r.dump);
+    // ignore: avoid_print
+    print('S5: crossed=${r.crossed}(t${r.crossTick}) '
+        'meleeEngaged=${r.meleeEngaged}(t${r.engageTick})');
+    expect(r.crossed, isTrue, reason: '근접이 원거리를 빗겨 *지나쳐야*(옆 정체 아님)');
+    expect(r.meleeEngaged, isTrue, reason: '지나친 뒤 근접이 교전(제 일을 함)');
+    expect(run().dump, r.dump); // 결정성
+  });
+
+  test('S5-2 근접 2기: 둘 다 원거리를 지나침(조합성 첫 관문)', () {
+    // ⚠️ 트리거 조정: S5와 동일(me 덱=_meMixed, 근접은 원거리 생존 창 내 도달).
+    // 근접 2기를 다리 통로 좌우로 살짝 어긋나게 배치(x=66/78) — 둘 다 앵커된
+    // 원거리를 빗겨 지나가야(조합성: 반복 슬라이드가 서로 상쇄/정체하지 않아야).
+    const meleeDeployY = 336.0;
+    const melee1Tick = 40; const melee2Tick = 50;
+    ({String dump, int crossedCount, Set<int> crossedIds}) run() {
+      final sim = BattleSim(meDeck: _meMixed, aiDeck: _deck(AttackType.melee), seed: 7);
+      sim.applyInput(DeployInput(cardId: sim.state.meHand.first,
+          pos: const Vec2(72, 360), tick: 1));
+      final buf = StringBuffer(); int? rangedId; final meleeIds = <int>{};
+      final crossedIds = <int>{};
+      for (var t = 0; t < 460; t++) {
+        if (t == melee1Tick) {
+          sim.applyInput(DeployInput(cardId: sim.state.meHand.first,
+              pos: const Vec2(66, meleeDeployY), tick: t));
+        }
+        if (t == melee2Tick) {
+          sim.applyInput(DeployInput(cardId: sim.state.meHand.first,
+              pos: const Vec2(78, meleeDeployY), tick: t));
+        }
+        sim.tick();
+        final me = sim.state.entities
+            .where((e) => !e.isStructure && e.owner.name == 'me').toList();
+        for (final e in me) {
+          if (e.attackType.name == 'ranged') { rangedId ??= e.id; }
+          else { meleeIds.add(e.id); }
+        }
+        final ranged = me.where((e) => e.id == rangedId);
+        if (ranged.isNotEmpty) {
+          for (final e in me) {
+            if (meleeIds.contains(e.id) && e.pos.y < ranged.first.pos.y) {
+              crossedIds.add(e.id);
+            }
+          }
+        }
+        if (t % 60 == 0) buf.write('t$t\n${sim.state.debugAsciiField()}\n');
+      }
+      return (dump: buf.toString(), crossedCount: crossedIds.length,
+          crossedIds: crossedIds);
+    }
+    final r = run();
+    // ignore: avoid_print
+    print(r.dump);
+    // ignore: avoid_print
+    print('S5-2: crossedCount=${r.crossedCount} ids=${r.crossedIds}');
+    expect(r.crossedCount, greaterThanOrEqualTo(2),
+        reason: '근접 2기 모두 지나쳐야(조합성 정체 없음)');
+    expect(run().dump, r.dump); // 결정성
   });
 }
