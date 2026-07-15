@@ -6,6 +6,7 @@ import '../../data/mock/mock_data.dart';
 import '../../data/deck_store.dart';
 import '../../shared/card_widgets.dart';
 import '../battle/battle_screen.dart';
+import '../battle/sim/sandbox_config.dart';
 import '../deck/deck_builder_screen.dart';
 import '../deck/deck_logic.dart';
 
@@ -15,6 +16,8 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const player = mockPlayer;
+    // 디버그 전용 로컬 상태(전체 rebuild 시 off로 리셋 = 안전). StatefulBuilder가 관리.
+    bool sandboxOn = false;
 
     return Scaffold(
       body: SafeArea(
@@ -33,42 +36,66 @@ class HomeScreen extends StatelessWidget {
                     _DeckPreview(cards: deckStore.activeDeck),
               ),
               const Spacer(),
-              FilledButton.icon(
-                onPressed: () {
-                  final r = battleDeckFrom(deckStore.activeDeck);
-                  final messenger = ScaffoldMessenger.of(context);
-                  if (!r.playable) {
-                    messenger.showSnackBar(const SnackBar(
-                      content: Text(
-                          '준비 중 카드가 많아 전투를 시작할 수 없어요 (최소 $kMinBattleDeckSize장 필요)'),
-                      duration: Duration(seconds: 3),
-                    ));
-                    return;
-                  }
-                  if (r.excludedCount > 0) {
-                    messenger.showSnackBar(SnackBar(
-                      content: Text('준비 중 카드 ${r.excludedCount}장을 빼고 시작해요'),
-                      duration: const Duration(seconds: 2),
-                    ));
-                  }
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => BattleScreen(
-                        playerDeck: r.kept, // 완성 카드만 — deckStore는 불변
-                        seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
-                      ),
+              StatefulBuilder(
+                builder: (context, setLocal) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 디버그: 밸런스 샌드박스(무한 엘릭서·튼튼 타워·무제한 시간). 명시 라벨 = 실수 방지.
+                    SwitchListTile(
+                      key: const Key('sandbox-toggle'),
+                      value: sandboxOn,
+                      onChanged: (v) => setLocal(() => sandboxOn = v),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('샌드박스 (밸런스 테스트)',
+                          style: TextStyle(fontSize: 13)),
                     ),
-                  );
-                },
-                icon: const Icon(Icons.bolt),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.gold,
-                  foregroundColor: const Color(0xFF412402),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  textStyle: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w600),
+                    FilledButton.icon(
+                      onPressed: () {
+                        final r = battleDeckFrom(deckStore.activeDeck);
+                        final messenger = ScaffoldMessenger.of(context);
+                        if (!r.playable) {
+                          messenger.showSnackBar(const SnackBar(
+                            content: Text(
+                                '준비 중 카드가 많아 전투를 시작할 수 없어요 (최소 $kMinBattleDeckSize장 필요)'),
+                            duration: Duration(seconds: 3),
+                          ));
+                          return;
+                        }
+                        if (r.excludedCount > 0) {
+                          messenger.showSnackBar(SnackBar(
+                            content: Text('준비 중 카드 ${r.excludedCount}장을 빼고 시작해요'),
+                            duration: const Duration(seconds: 2),
+                          ));
+                        }
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => BattleScreen(
+                              playerDeck: r.kept, // 완성 카드만 — deckStore는 불변
+                              seed: DateTime.now().millisecondsSinceEpoch &
+                                  0x7fffffff,
+                              sandbox: sandboxOn
+                                  ? const SandboxConfig(
+                                      infiniteEnergy: true,
+                                      towerHpMultiplier: 10,
+                                      unlimitedTime: true)
+                                  : const SandboxConfig(),
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.bolt),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: const Color(0xFF412402),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        textStyle: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w600),
+                      ),
+                      label: const Text('전투 시작'),
+                    ),
+                  ],
                 ),
-                label: const Text('전투 시작'),
               ),
               const SizedBox(height: 12),
               const Row(

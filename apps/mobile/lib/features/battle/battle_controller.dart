@@ -6,6 +6,7 @@ import 'sim/battle_sim.dart';
 import 'sim/battle_state.dart';
 import 'sim/battle_runner.dart';
 import 'sim/human_commander.dart';
+import 'sim/sandbox_config.dart';
 import 'sim/unit_spec.dart';
 import 'sim/vec2.dart';
 
@@ -121,7 +122,9 @@ class BattleController extends ChangeNotifier {
     required DeckSpec playerDeck,
     required DeckSpec aiDeck,
     required int seed,
-  })  : sim = BattleSim(meDeck: playerDeck, aiDeck: aiDeck, seed: seed),
+    SandboxConfig sandbox = const SandboxConfig(),
+  })  : sim = BattleSim(
+            meDeck: playerDeck, aiDeck: aiDeck, seed: seed, sandbox: sandbox),
         human = HumanCommander() {
     _runner = BattleRunner(
       sim: sim,

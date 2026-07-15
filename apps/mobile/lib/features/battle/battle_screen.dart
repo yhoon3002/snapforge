@@ -6,6 +6,7 @@ import '../../data/collection_store.dart';
 import '../../data/models/game_models.dart';
 import 'ai_preset.dart';
 import 'battle_controller.dart';
+import 'sim/sandbox_config.dart';
 import 'render/battle_game.dart';
 import 'render/battle_hud.dart';
 import 'render/battle_viewport.dart';
@@ -17,7 +18,13 @@ import 'unit_adapter.dart';
 class BattleScreen extends StatefulWidget {
   final List<OwnedCard> playerDeck; // DeckStore 활성 덱
   final int seed;
-  const BattleScreen({super.key, required this.playerDeck, required this.seed});
+  final SandboxConfig sandbox; // 기본 OFF = 프로덕션 동작
+  const BattleScreen({
+    super.key,
+    required this.playerDeck,
+    required this.seed,
+    this.sandbox = const SandboxConfig(),
+  });
 
   @override
   State<BattleScreen> createState() => _BattleScreenState();
@@ -37,6 +44,7 @@ class _BattleScreenState extends State<BattleScreen> {
       playerDeck: toDeckSpec(widget.playerDeck),
       aiDeck: aiPresetDeck(),
       seed: widget.seed,
+      sandbox: widget.sandbox,
     );
     game = BattleGame(controller: controller, cardLookup: cardLookup);
   }
@@ -76,6 +84,38 @@ class _BattleScreenState extends State<BattleScreen> {
             onSelectCard: (id) => setState(() => _selectedCardId = id),
           ),
           _ResultOverlay(controller: controller),
+          if (widget.sandbox.active)
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8, top: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // 진행 중 전투를 중도 이탈하는 첫 경로(무제한이면 결과 오버레이가 안 뜸).
+                    IconButton(
+                      key: const Key('sandbox-leave'),
+                      icon: const Icon(Icons.close),
+                      tooltip: '나가기',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                    Container(
+                      key: const Key('sandbox-badge'),
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.deepOrange.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        '샌드박스',
+                        style:
+                            TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
