@@ -87,12 +87,12 @@ class BattleField {
 
   static Vec2 kingPos(Owner o) => Vec2(BattleConfig.fieldW / 2, _kingY(o));
 
-  static List<TowerSpec> towersFor(Owner o) => [
+  static List<TowerSpec> towersFor(Owner o, {double towerHpMultiplier = 1.0}) => [
         TowerSpec(
           owner: o,
           isKing: true,
           pos: kingPos(o),
-          hp: BattleConfig.kingHp,
+          hp: BattleConfig.kingHp * towerHpMultiplier,
           attack: BattleConfig.kingAttack,
           range: BattleConfig.kingRange,
           attackIntervalTicks: BattleConfig.kingAttackIntervalTicks,
@@ -102,7 +102,7 @@ class BattleField {
             owner: o,
             isKing: false,
             pos: Vec2(bx, _towerY(o)),
-            hp: BattleConfig.laneTowerHp,
+            hp: BattleConfig.laneTowerHp * towerHpMultiplier,
             attack: BattleConfig.laneTowerAttack,
             range: BattleConfig.laneTowerRange,
             attackIntervalTicks: BattleConfig.laneTowerAttackIntervalTicks,

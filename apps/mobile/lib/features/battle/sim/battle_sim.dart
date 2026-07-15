@@ -6,6 +6,7 @@ import 'combat.dart';
 import 'effects.dart';
 import 'entity.dart';
 import 'input.dart';
+import 'sandbox_config.dart';
 import 'targeting.dart';
 import 'unit_spec.dart';
 import 'vec2.dart';
@@ -30,10 +31,12 @@ class BattleSim {
 
   // seed: 사이클 A 시뮬은 RNG 미사용(핸드=큐, 전투 변동 없음). 결정적 구성 식별 +
   // 사이클 B 확률 로직(있다면) 대비로 파라미터는 유지(현재 미사용).
+  final SandboxConfig sandbox;
   BattleSim({
     required DeckSpec meDeck,
     required DeckSpec aiDeck,
     required int seed,
+    this.sandbox = const SandboxConfig(),
   })  : _meQueue = [for (final c in meDeck.cards) c.cardId],
         _aiQueue = [for (final c in aiDeck.cards) c.cardId],
         _meSpecs = {for (final c in meDeck.cards) c.cardId: c},
@@ -43,7 +46,8 @@ class BattleSim {
     assert(aiDeck.cards.length >= BattleConfig.handSize,
         '덱은 최소 handSize(${BattleConfig.handSize})장 필요');
     for (final o in [Owner.me, Owner.ai]) {
-      for (final t in BattleField.towersFor(o)) {
+      for (final t in BattleField.towersFor(o,
+          towerHpMultiplier: sandbox.towerHpMultiplier)) {
         _entities.add(Entity.structure(id: _nextId++, spec: t));
       }
     }
@@ -102,14 +106,17 @@ class BattleSim {
     if (handIndex < 0 || handIndex >= handEnd) return; // 핸드에 없음
     final spec = specs[d.cardId];
     if (spec == null) return;
-    if (getEnergy() < spec.cost) return; // 에너지 부족
+    if (!sandbox.infiniteEnergy && getEnergy() < spec.cost) {
+      return; // 에너지 부족(sandbox 우회)
+    }
     final pos = Vec2(d.pos.x.clamp(0.0, BattleConfig.fieldW),
         d.pos.y.clamp(0.0, BattleConfig.fieldH)); // 필드 범위로 클램프(x·y 대칭)
     if (!BattleField.inDeployZone(owner, pos)) return; // 배치구역 밖(소유자 절반)
     final unit = Entity.unit(id: _nextId++, owner: owner, spec: spec, pos: pos);
     _entities.add(unit);
     applyDeployEffect(unit, _entities); // on-deploy 효과(shield)
-    setEnergy(getEnergy() - spec.cost);
+    final after = getEnergy() - spec.cost;
+    setEnergy(sandbox.infiniteEnergy ? (after < 0 ? 0.0 : after) : after);
     queue.removeAt(handIndex);
     queue.add(d.cardId);
   }
@@ -197,7 +204,7 @@ class BattleSim {
           BattleWinner.ai, BattleEndReason.kingDestroyed, _tick);
       return;
     }
-    if (_tick >= BattleConfig.matchDurationTicks) {
+    if (!sandbox.unlimitedTime && _tick >= BattleConfig.matchDurationTicks) {
       if (_meCrowns > _aiCrowns) {
         _result = BattleResult(
             BattleWinner.me, BattleEndReason.crownsOnTimeout, _tick);
