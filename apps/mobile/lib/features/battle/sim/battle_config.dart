@@ -31,12 +31,16 @@ class BattleConfig {
   // 짧은 데서 게이트돼 원거리가 풀사거리 교전을 못 한다(acquireTarget이 aggroRadius로 제한).
   static const double aggroRadius = 80; // 교전 시작 거리(>= unitAttackRange; ranged 상한)
 
-  // 타워(스탯 100예산과 별개)
-  static const double kingHp = 600;
+  // 밸런스 배수(1차 밸런스 패스 2026-07-15) — 전투 치명도 교정
+  // 유닛 maxHp 전역 배수: 유닛vs유닛 1~2방 → 3~6방(HP:공격 비율 상향). 하니스로 역산.
+  static const double unitHpScale = 2.2;
+
+  // 타워(스탯 100예산과 별개; 1차 밸런스 패스로 트림 — 유닛→lane 6~10방 타깃)
+  static const double kingHp = 400; // was 600 (승리조건 탱커, 유닛→king ~14방)
   static const double kingAttack = 20;
   static const double kingRange = 90;
   static const int kingAttackIntervalTicks = 30;
-  static const double laneTowerHp = 360;
+  static const double laneTowerHp = 200; // was 360 (유닛→lane ~8방)
   static const double laneTowerAttack = 18;
   static const double laneTowerRange = 80;
   static const int laneTowerAttackIntervalTicks = 33;

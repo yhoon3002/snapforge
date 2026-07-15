@@ -32,7 +32,7 @@ Entity _unit(int id, Owner owner, Vec2 pos,
 
 void main() {
   test('applyDamage: 실드 우선 흡수 → hp, 사망 판정', () {
-    final e = _unit(1, Owner.me, const Vec2(0, 0), health: 50);
+    final e = _unit(1, Owner.me, const Vec2(0, 0), health: 50)..hp = 50; // hp 고정(스케일 무관 절대값 검증)
     e.shieldHp = 30;
     expect(applyDamage(e, 20), isFalse); // 실드 30→10, hp 50
     expect(e.shieldHp, 10);
@@ -101,9 +101,10 @@ void main() {
         effect: EffectId.healAura, special: 30, health: 100);
     final s2 = _unit(2, Owner.me, const Vec2(0, 0),
         effect: EffectId.healAura, special: 30, health: 100);
-    final t = _unit(3, Owner.me, const Vec2(0, 0), health: 100)..hp = 99;
+    final t = _unit(3, Owner.me, const Vec2(0, 0), health: 100);
+    t.hp = t.maxHp - 1; // maxHp 직전(스케일 무관): 2*heal(1.2) > 1 → clamp
     applyPeriodicEffects([s1, s2, t]);
-    expect(t.hp, 100); // 99 + 2*heal > maxHp → clamp
+    expect(t.hp, t.maxHp); // maxHp 초과분 clamp
   });
 
   test('healAura: 소스 순서 바꿔도 동일(교환법칙 직접 검증)', () {
@@ -158,11 +159,12 @@ void main() {
         effect: EffectId.explode, special: 50)
       ..hp = 0;
     final b = _unit(2, Owner.ai, const Vec2(140, 100),
-        effect: EffectId.explode, special: 50, health: 30);
+        effect: EffectId.explode, special: 50, health: 30)
+      ..hp = 30; // hp 고정: A 폭발 60 > 30 처치(스케일 무관)
     final c = _unit(3, Owner.me, const Vec2(175, 100), health: 100);
     final crowns = resolveDeaths([a, b, c]);
     expect(b.hp, lessThanOrEqualTo(0)); // A가 B 처치(dist40<45, dmg60>30)
-    expect(c.hp, 100); // B가 안 터져 C 무손상(연쇄 없음)
+    expect(c.hp, c.maxHp); // B가 안 터져 C 무손상(연쇄 없음)
     expect(crowns.me, 0);
     expect(crowns.ai, 0);
   });
@@ -178,7 +180,7 @@ void main() {
         effect: EffectId.explode, special: 50)
       ..hp = 0;
     final crowns = resolveDeaths([a, enemyUnit, a2, tower]);
-    expect(enemyUnit.hp, lessThan(100)); // 피해
+    expect(enemyUnit.hp, lessThan(enemyUnit.maxHp)); // 피해(스케일 무관)
     expect(tower.hp, lessThanOrEqualTo(0)); // 파괴
     expect(crowns.me, 1); // me 폭발이 ai 구조물 파괴
   });
@@ -202,8 +204,9 @@ void main() {
       ..hp = 0;
     final org = _unit(2, Owner.ai, const Vec2(120, 100),
         health: 1000, element: CardElement.organic);
+    final before = org.hp; // 스케일 무관: 피해 델타로 검증
     resolveDeaths([a, org]);
     final expected = 50 * BattleConfig.explodeDamageK * 1.3;
-    expect(1000 - org.hp, closeTo(expected, 1e-6));
+    expect(before - org.hp, closeTo(expected, 1e-6));
   });
 }

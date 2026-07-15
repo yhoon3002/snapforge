@@ -27,18 +27,19 @@ void main() {
     expect(damageFor(atk, def), closeTo(30 * 1.3, 1e-9));
   });
   test('applyAttack: hp 차감, hp<=0이면 dying + true 반환', () {
-    final atk = _unit(CardElement.metal, attack: 30);
-    final def = _unit(CardElement.organic, health: 30); // 39 피해 → 사망
+    final atk = _unit(CardElement.metal, attack: 500); // 확실히 치명(스케일 무관)
+    final def = _unit(CardElement.organic, health: 30);
     final died = applyAttack(atk, def);
     expect(died, isTrue);
-    expect(def.hp, 0);
+    expect(def.hp, 0); // 사망 시 0 클램프
     expect(def.state, EntityState.dying);
   });
   test('살아남으면 false, hp 감소', () {
     final atk = _unit(CardElement.metal, attack: 10);
-    final def = _unit(CardElement.metal, health: 100); // 동일타입 ×1.0 → 10
+    final def = _unit(CardElement.metal, health: 100); // 동일타입 ×1.0 → 10 피해
+    final before = def.hp; // 스케일 무관: 피해 델타로 검증
     final died = applyAttack(atk, def);
     expect(died, isFalse);
-    expect(def.hp, 90);
+    expect(def.hp, before - 10);
   });
 }

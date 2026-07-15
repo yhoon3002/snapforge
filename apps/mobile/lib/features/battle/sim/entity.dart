@@ -80,7 +80,7 @@ class Entity {
       isKing: false,
       effect: spec.effect,
       attackType: spec.attackType,
-      maxHp: spec.health.toDouble(),
+      maxHp: spec.health.toDouble() * BattleConfig.unitHpScale,
       attackDamage: spec.attack.toDouble(),
       range: spec.attackType == AttackType.ranged
           ? BattleConfig.rangedAttackRange
@@ -90,7 +90,7 @@ class Entity {
           (BattleConfig.moveBase + BattleConfig.moveK * spec.speed) /
               BattleConfig.tickRate,
       pos: pos,
-      hp: spec.health.toDouble(),
+      hp: spec.health.toDouble() * BattleConfig.unitHpScale,
       state: EntityState.moving,
       facing: owner == Owner.me ? const Vec2(0, -1) : const Vec2(0, 1),
       special: spec.special,
