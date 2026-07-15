@@ -106,8 +106,10 @@ class BattleSim {
     if (handIndex < 0 || handIndex >= handEnd) return; // 핸드에 없음
     final spec = specs[d.cardId];
     if (spec == null) return;
-    if (!sandbox.infiniteEnergy && getEnergy() < spec.cost) {
-      return; // 에너지 부족(sandbox 우회)
+    // 무한 엘릭서는 "내" 것만(요구①) — AI 경제는 정상 유지(byte-identical).
+    final meInfinite = sandbox.infiniteEnergy && owner == Owner.me;
+    if (!meInfinite && getEnergy() < spec.cost) {
+      return; // 에너지 부족(sandbox 우회는 me만)
     }
     final pos = Vec2(d.pos.x.clamp(0.0, BattleConfig.fieldW),
         d.pos.y.clamp(0.0, BattleConfig.fieldH)); // 필드 범위로 클램프(x·y 대칭)
@@ -116,7 +118,7 @@ class BattleSim {
     _entities.add(unit);
     applyDeployEffect(unit, _entities); // on-deploy 효과(shield)
     final after = getEnergy() - spec.cost;
-    setEnergy(sandbox.infiniteEnergy ? (after < 0 ? 0.0 : after) : after);
+    setEnergy(meInfinite ? (after < 0 ? 0.0 : after) : after);
     queue.removeAt(handIndex);
     queue.add(d.cardId);
   }

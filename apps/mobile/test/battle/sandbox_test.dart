@@ -45,6 +45,30 @@ void main() {
     expect(drained(true), greaterThan(drained(false))); // 무한이 더 많이 배치
   });
 
+  test('infiniteEnergy는 me만 — AI는 여전히 에너지 게이트(owner 스코프, 요구①)', () {
+    int aiDrained(bool inf) {
+      final s = BattleSim(
+          meDeck: _deck(3),
+          aiDeck: _deck(3),
+          seed: 1,
+          sandbox: SandboxConfig(infiniteEnergy: inf));
+      for (var i = 0; i < 3; i++) {
+        // ai energyStart=5, cost3: me-only 스코프면 AI는 게이트 유지 → 1회만
+        s.deployAi(DeployInput(
+            cardId: s.state.aiHand.first,
+            pos: const Vec2(180, 240), // ai 절반(y < riverY)
+            tick: s.state.tick));
+        s.tick();
+      }
+      return s.state.entities
+          .where((e) => !e.isStructure && e.owner.name == 'ai')
+          .length;
+    }
+
+    // me-only면 AI 경로는 flag 무관(byte-identical) → on==off. 대칭 버그면 on>off로 실패.
+    expect(aiDrained(true), aiDrained(false));
+  });
+
   test('towerHpMultiplier: 타워 maxHp 배수(기본 1.0=현행)', () {
     double kingHp(double m) {
       final s = BattleSim(
