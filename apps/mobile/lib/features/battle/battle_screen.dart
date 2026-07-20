@@ -82,6 +82,8 @@ class _BattleScreenState extends State<BattleScreen> {
             cardLookup: cardLookup,
             selectedCardId: _selectedCardId,
             onSelectCard: (id) => setState(() => _selectedCardId = id),
+            // 무한엘릭서는 sim 게이트(owner==me)와 HUD 탭 게이트 양쪽을 우회해야 동작.
+            infiniteEnergy: widget.sandbox.infiniteEnergy,
           ),
           _ResultOverlay(controller: controller),
           if (widget.sandbox.active)

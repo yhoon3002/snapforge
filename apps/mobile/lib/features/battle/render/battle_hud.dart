@@ -7,11 +7,13 @@ import '../sim/battle_config.dart';
 
 /// 전투 HUD(Flutter 오버레이). 에너지·핸드·타이머·크라운.
 /// 카드 탭으로 selectedCardId 갱신(상위가 보유). 감당 불가 카드 회색.
+/// 샌드박스 무한엘릭서는 sim 게이트만이 아니라 이 탭 게이트도 우회해야 실제로 낼 수 있다.
 class BattleHud extends StatelessWidget {
   final BattleController controller;
   final Map<String, OwnedCard> cardLookup;
   final String? selectedCardId;
   final void Function(String cardId) onSelectCard;
+  final bool infiniteEnergy; // 샌드박스: 감당불가여도 탭 허용(표시는 유지)
 
   const BattleHud({
     super.key,
@@ -19,6 +21,7 @@ class BattleHud extends StatelessWidget {
     required this.cardLookup,
     required this.selectedCardId,
     required this.onSelectCard,
+    this.infiniteEnergy = false,
   });
 
   @override
@@ -54,6 +57,7 @@ class BattleHud extends StatelessWidget {
               cardLookup: cardLookup,
               selectedCardId: selectedCardId,
               onSelectCard: onSelectCard,
+              infiniteEnergy: infiniteEnergy,
             ),
           ],
         );
@@ -89,6 +93,7 @@ class _Hand extends StatelessWidget {
   final Map<String, OwnedCard> cardLookup;
   final String? selectedCardId;
   final void Function(String cardId) onSelectCard;
+  final bool infiniteEnergy;
 
   const _Hand({
     required this.hand,
@@ -96,6 +101,7 @@ class _Hand extends StatelessWidget {
     required this.cardLookup,
     required this.selectedCardId,
     required this.onSelectCard,
+    required this.infiniteEnergy,
   });
 
   @override
@@ -117,12 +123,15 @@ class _Hand extends StatelessWidget {
   Widget _buildCard(BuildContext context, String cardId) {
     final card = cardLookup[cardId];
     final cost = card?.deckCost ?? 0;
+    // 무한엘릭서(샌드박스)는 부족해도 탭 허용 — 회색 표시는 유지해 잔량 감각은 보존.
     final affordable = energy >= cost;
+    final tappable = affordable || infiniteEnergy;
     final selected = cardId == selectedCardId;
     return Opacity(
       opacity: affordable ? 1.0 : 0.4,
       child: GestureDetector(
-        onTap: affordable ? () => onSelectCard(cardId) : null,
+        key: Key('hand-card-$cardId'),
+        onTap: tappable ? () => onSelectCard(cardId) : null,
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 4),
           height: 76,
