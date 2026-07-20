@@ -16,7 +16,7 @@
 
 ## 절대 지켜야 할 게임 설계 규칙 (변경 금지)
 - 카드에 스칼라 "전투력"을 두지 않는다. 출력은 **타입·스탯분배·효과·레어도** 4가지뿐(레어도 의미는 아래 참조).
-- 스탯 총량: **효과 카드=100 고정, none 카드=108(프리미엄 +8: special=min, 전투 3축 재분배)**. AI는 4축(공격/체력/속도/특수) **분배만** 결정 → 절대 강자 없음(+8 ≈ 효과 기댓값, 균형 유지). (브레인스토밍 2026-06-24)
+- 스탯: **같은 코스트·같은 효과군 = 같은 전투가치 cv(양자화, cv_t=20+15·(c−1−bump)) — 코스트 내 절대 강자 없음.** 합은 파생값(모양 따라 가변, 축 [5,95]), 파워의 단일 가격은 코스트(1~9). AI는 총량(전투 잠재력)+분배(역할 모양)를 판정, 서버가 밴드 양자화. none은 special=5 고정(+8 프리미엄 폐지 — 보상은 가격으로). (티어형 B 개정 2026-07-20, 구 룰: 합 100/108 고정)
 - 타입 상성(단일 순환): **금속 > 유기물 > 액체 > 전자 > 광물 > 금속** (유리 ×1.3 / 불리 ×0.8).
 - 효과는 물체 의미 → **큐레이션된 유한 풀**(가속/봉인/복사/충전/폭발/보호막/회복/간파…). **레어도 = 물체 발견 희귀도(Claude 추정, 코스메틱·전투 영향 0)**. **덱 코스트 = 스탯 파생 결정적 룰북**(`conversion/rulebook.compute_cost` / Dart `costFromStats`, 1–9, round-half-up 파리티) **+ 즉발 효과(explode/shield) +1**(이중과금 제거: 효과 위력은 special→cost로 단일 반영).
 - 카드는 고유 스노우플레이크가 아니다. 사진 → 임베딩 → **정규 카탈로그(canonical_item)** 와 pgvector 유사도 매칭. 같은 물건 = 하나의 canonical_item(아트·스탯 캐시). 유저는 참조 + **개인 레이어**(원본 사진/이름/강화 레벨)만 보유.
@@ -29,7 +29,7 @@
 - Flutter: Material 3. 색 투명도는 `Color.withValues(alpha:)` 사용 (`withOpacity` 금지, SDK ≥3.27). 화면은 작은 private 위젯으로 분해. 공용 위젯은 `lib/shared/`.
 - **데이터 심(seam) 유지**: UI는 지금 mock 데이터(`lib/data/mock`)를 직접 읽되, 이후 리포지토리 인터페이스 + riverpod 프로바이더로 감싸 **백엔드 OpenAPI 생성 클라이언트로 구현만 교체**한다. 지금 만든 UI를 버리지 않도록 이 심을 깨지 말 것.
 - 모델: `lib/data/models/game_models.dart` (CardElement, CardRarity, OwnedCard, RevealedCard + label/color 헬퍼).
-- 백엔드: SQLModel + async(asyncpg). 상수 STAT_BUDGET=100(효과 없는 카드=108), MAX_DECK_SIZE=8, EMBED_DIM=512. DEBUG=true면 기동 시 테이블 자동 생성.
+- 백엔드: SQLModel + async(asyncpg). 티어 양자화(축 [5,95]·CV 20/140), MAX_DECK_SIZE=8, EMBED_DIM=512. DEBUG=true면 기동 시 테이블 자동 생성.
 
 ## 현재 진행 상황
 백엔드 (`apps/backend`)
