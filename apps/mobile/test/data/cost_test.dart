@@ -29,8 +29,13 @@ void main() {
     final c = OwnedCard(
         id: 'x', name: 'n', element: CardElement.metal,
         rarity: CardRarity.legendary, icon: Icons.abc, level: 1,
-        attack: 10, health: 10, speed: 10, special: 70,
+        attack: 10, health: 36, speed: 20, special: 60,
         effectName: '', effectDesc: '', effect: EffectId.healAura);
-    expect(c.deckCost, 3); // rarity legendary지만 스탯 파생 3
+    expect(c.deckCost, 5); // rarity legendary지만 스탯 파생 5(cv 80 = 밴드 중심)
+  });
+
+  test('half-up 라운딩(banker\'s 금지)', () {
+    // none: cv=15+15+11.5+1=42.5 → raw 2.5 → half-up 3
+    expect(costFromStats(15, 15, 23, 5, EffectId.none), 3);
   });
 }

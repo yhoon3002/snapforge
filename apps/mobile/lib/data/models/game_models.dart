@@ -127,10 +127,12 @@ String labelForRarity(CardRarity r) {
 /// 스탯 파생 배치/덱 코스트(1–9). 결정적. rarity 무관(코스메틱).
 /// 백엔드 conversion/rulebook.compute_cost(T3에서 구현)와 동일 연산순서·round-half-up.
 /// 파리티 픽스처: docs/superpowers/balance_cost_parity.json (양쪽 테스트가 로드).
+/// 티어형(B): 서버 정규화가 cv를 코스트별 cv_target(20+15·(c−1−bump))에 양자화하므로
+/// 이 재계산은 by construction 으로 서버 분류와 일치. (스펙 2026-07-20-cost-spectrum-tier-b)
 int costFromStats(int attack, int health, int speed, int special, EffectId effect) {
   final wSp = effect == EffectId.none ? 0.2 : 0.4;
   final cv = attack + health + 0.5 * speed + wSp * special;
-  const cvMin = 39.0, cvMax = 95.0;
+  const cvMin = 20.0, cvMax = 140.0;
   final bump = (effect == EffectId.explode || effect == EffectId.shield) ? 1 : 0;
   final raw = 1 + 8 * (cv - cvMin) / (cvMax - cvMin) + bump;
   return (raw + 0.5).floor().clamp(1, 9); // round-half-up, 파리티
