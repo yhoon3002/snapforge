@@ -1,14 +1,14 @@
 [
-  {"a": 10, "h": 10, "s": 10, "sp": 70, "effect": "healAura", "cost": 3},
-  {"a": 10, "h": 10, "s": 10, "sp": 70, "effect": "explode", "cost": 4},
-  {"a": 10, "h": 10, "s": 70, "sp": 10, "effect": "shield", "cost": 5},
-  {"a": 25, "h": 25, "s": 25, "sp": 25, "effect": "shield", "cost": 7},
-  {"a": 40, "h": 30, "s": 20, "sp": 10, "effect": "explode", "cost": 8},
-  {"a": 10, "h": 70, "s": 10, "sp": 10, "effect": "shield", "cost": 9},
-  {"a": 18, "h": 10, "s": 70, "sp": 10, "effect": "none", "cost": 5},
-  {"a": 33, "h": 33, "s": 32, "sp": 10, "effect": "none", "cost": 7},
-  {"a": 70, "h": 18, "s": 10, "sp": 10, "effect": "none", "cost": 9},
-  {"a": 10, "h": 10, "s": 10, "sp": 10, "effect": "none", "cost": 1},
-  {"a": 70, "h": 70, "s": 70, "sp": 70, "effect": "explode", "cost": 9},
-  {"a": 40, "h": 20, "s": 33, "sp": 5, "effect": "none", "cost": 7}
+  {"a": 7,  "h": 6,  "s": 12, "sp": 5,  "effect": "none",     "cost": 1},
+  {"a": 10, "h": 10, "s": 28, "sp": 5,  "effect": "none",     "cost": 2},
+  {"a": 14, "h": 10, "s": 50, "sp": 5,  "effect": "none",     "cost": 3},
+  {"a": 12, "h": 44, "s": 16, "sp": 5,  "effect": "none",     "cost": 4},
+  {"a": 30, "h": 29, "s": 40, "sp": 5,  "effect": "none",     "cost": 5},
+  {"a": 60, "h": 14, "s": 40, "sp": 5,  "effect": "none",     "cost": 6},
+  {"a": 10, "h": 36, "s": 20, "sp": 60, "effect": "healAura", "cost": 5},
+  {"a": 30, "h": 30, "s": 22, "sp": 60, "effect": "explode",  "cost": 7},
+  {"a": 10, "h": 40, "s": 16, "sp": 55, "effect": "shield",   "cost": 6},
+  {"a": 75, "h": 30, "s": 38, "sp": 5,  "effect": "none",     "cost": 8},
+  {"a": 34, "h": 95, "s": 20, "sp": 5,  "effect": "none",     "cost": 9},
+  {"a": 90, "h": 29, "s": 40, "sp": 5,  "effect": "none",     "cost": 9}
 ]
