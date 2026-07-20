@@ -47,7 +47,7 @@ _PROMPT = (
     'toothbrush: white handle, colored bristles). Category-typical ONLY — do NOT use one '
     "specific unit's brand/flavor/variant color. If the category has no single typical "
     'color, use assorted bright colors. 순수 코스메틱(아트 전용)·dedup/스탯/effect 무관"}\n'
-    "스탯 4축은 합 100 근처로(서버가 재정규화). 물체의 의미에 맞는 원소·효과. "
+    "스탯 4축의 합 = 물체의 전투 잠재력(총량 판정): 하찮은 소품(클립·지우개·병뚜껑)=합 40~60, 일상 도구(머그컵·가위·책)=70~100, 묵직한 물건(프라이팬·공구박스·의자)=110~140, 위압적 헤비(소화기·대형 공구·해머)=140~160. 총량은 오직 물체의 크기·질량·존재감으로 판정한다 — 작지만 위험한 물체(라이터·가위·커터칼)도 총량은 크기대로 낮게, 위험성은 총량이 아니라 attack 집중과 effect로 표현하라. 대부분의 일상 소품은 낮은 총량이 정상이다 — 합을 100 근처로 모으지 마라(서버가 재정규화). 분배 = 역할 모양(분배 판정): 무거움/단단함→health, 날카로움/위협→attack, 가벼움/작음→speed, 기이함/기능성→special. 물체의 두드러진 속성 1~2축에 몰아라(4축 균등 배분 금지). 물체의 의미에 맞는 원소·효과. "
     "effect는 반드시 네 값 중 하나. "
     "canonical_key·description은 **범주 레벨**(같은 종류 물체=같은 카드 — 모든 치약=toothpaste): "
     "맛·브랜드·색·모델 등 부차 속성은 무시하고 일반 물체 종류로만. "
@@ -69,7 +69,7 @@ _PROMPT = (
 # 파싱 실패 시 안전 기본 카드(정규화가 유효 카드로 만듦).
 FALLBACK_DRAFT = {
     "name": "수수께끼 물체", "element": "metal",
-    "attack": 25, "health": 25, "speed": 25, "special": 25, "effect": "none",
+    "attack": 15, "health": 15, "speed": 15, "special": 5, "effect": "none",
     "rarity": "common", "description": "", "attackType": ATTACK_MELEE,
     "typicalShape": "", "temperament": "cool", "geometryStyle": "",
     "visualFeatures": "",
