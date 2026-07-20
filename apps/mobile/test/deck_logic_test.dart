@@ -3,7 +3,7 @@ import 'package:snapforge/data/models/game_models.dart';
 import 'package:flutter/material.dart';
 import 'package:snapforge/features/deck/deck_logic.dart';
 
-/// 25/25/25/25 + none → costFromStats = 5.
+/// 30/30/30/10 + none → costFromStats = 5 (티어형 CV).
 OwnedCard _card(String name, CardRarity rarity) => OwnedCard(
       id: name,
       name: name,
@@ -11,15 +11,15 @@ OwnedCard _card(String name, CardRarity rarity) => OwnedCard(
       rarity: rarity,
       icon: Icons.circle,
       level: 1,
-      attack: 25,
-      health: 25,
-      speed: 25,
-      special: 25,
+      attack: 30,
+      health: 30,
+      speed: 30,
+      special: 10,
       effectName: '없음',
       effectDesc: '특수 효과 없음',
     );
 
-/// 40/40/10/10 + shield → costFromStats = 9.
+/// 60/50/20/20 + shield → costFromStats = 9 (티어형 CV).
 OwnedCard _card9(String name) => OwnedCard(
       id: name,
       name: name,
@@ -27,10 +27,10 @@ OwnedCard _card9(String name) => OwnedCard(
       rarity: CardRarity.common,
       icon: Icons.circle,
       level: 1,
-      attack: 40,
-      health: 40,
-      speed: 10,
-      special: 10,
+      attack: 60,
+      health: 50,
+      speed: 20,
+      special: 20,
       effectName: '보호막',
       effectDesc: '배치 시 실드',
       effect: EffectId.shield,
@@ -68,7 +68,7 @@ void main() {
 
   group('deckBudget', () {
     test('코스트 합계', () {
-      // 모든 카드 25/25/25/25+none → cost=5 각각. 8장 합계 = 40
+      // 모든 카드 30/30/30/10+none → cost=5 각각. 8장 합계 = 40
       // rarity는 cost에 무영향(코스메틱) — 섞어도 전부 cost=5
       final deck = _deckOf([
         CardRarity.common, CardRarity.common, CardRarity.common,

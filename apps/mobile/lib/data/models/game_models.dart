@@ -13,6 +13,7 @@ const int kMaxDeckSize = 8;
 
 /// 덱 예산 상한.
 const int kDeckBudgetMax = 58; // 8장 평균 ~6.9 → 합 ~55 ≤ 58 통과; all-8(64)/all-9(72) 차단(상한 7.25/장). (브레인스토밍 2026-06-24)
+// TODO(balance-명시4): 티어형 전환 후 실사진 실분포 확인 시 재산정 — 지금 변경 금지.
 
 /// 전투 성립 최소 장수 = BattleConfig.handSize(현재 4). 이 값 미만이면 손패를 못 채워 전투 불가.
 /// (sim import 회피 위해 여기 상수로 두고, 드리프트는 가드 테스트로 방지.)

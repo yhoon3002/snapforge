@@ -11,8 +11,10 @@ void main() {
   // 공통: 시작 에너지(5)로 감당 불가한 핸드 카드가 있어야 게이트 검증 가능.
   (BattleController, Map<String, OwnedCard>, String) buildFixture() {
     final cardLookup = {for (final c in mockCollection) c.id: c};
+    // oc-09(8코)를 덱 선두로 — 시작 에너지(5)로 감당불가 카드가 초기 핸드에 확실히 존재
+    final deckCards = [mockCollection[8], ...mockCollection.take(7)];
     final controller = BattleController(
-      playerDeck: toDeckSpec(mockCollection.take(8).toList()),
+      playerDeck: toDeckSpec(deckCards),
       aiDeck: aiPresetDeck(),
       seed: 1,
     );

@@ -29,7 +29,7 @@ void main() {
     expect(u.health, 22);
     expect(u.speed, 34);
     expect(u.special, 16);
-    expect(u.cost, 5); // 스탯 파생 deckCost(28/22/34/16 none → 5), rarity 무관
+    expect(u.cost, 4); // 스탯 파생 deckCost(28/22/34/16 none → 4, 티어형 CV), rarity 무관
     expect(u.effect, EffectId.none);
   });
   test('toDeckSpec: 카드 수 보존', () {

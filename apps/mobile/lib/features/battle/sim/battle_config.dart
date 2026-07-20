@@ -9,6 +9,7 @@ class BattleConfig {
   static const double secondsPerEnergy = 2.0; // 평균-7 페이싱(was 2.7)
   static const double energyRegenPerTick = 1.0 / (secondsPerEnergy * tickRate);
   static const double energyMax = 14.0; // = 평균 cost 7 × secondsPerEnergy 2.0(평균-7 페이싱, was 10)
+  // TODO(balance-명시4): 티어형 전환 후 실사진 실분포 확인 시 재산정 — 지금 변경 금지.
 
   // 핸드/덱
   static const int handSize = 4;

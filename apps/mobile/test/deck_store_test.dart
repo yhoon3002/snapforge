@@ -32,7 +32,7 @@ void main() {
     store.save([card]);
 
     expect(store.activeDeck.length, 1);
-    expect(store.budgetUsed, 5); // 25/25/25/25 + none → costFromStats=5 (rarity=legendary는 코스메틱 전용)
+    expect(store.budgetUsed, 4); // 25/25/25/25 + none → costFromStats=4 (티어형 CV; rarity=legendary는 코스메틱 전용)
     expect(notified, 1);
   });
 
