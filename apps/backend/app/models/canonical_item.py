@@ -17,9 +17,6 @@ if TYPE_CHECKING:
 # OpenCLIP ViT-B-32 = 512, ViT-L-14 = 768
 EMBED_DIM = 512
 
-# 모든 카드의 고정 스탯 총 예산. 분배만 다르고 합은 항상 이 값.
-STAT_BUDGET = 100
-
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -40,7 +37,7 @@ class CanonicalItem(SQLModel, table=True):
     element_type: ElementType = Field(default=ElementType.MINERAL, index=True)
     rarity: Rarity = Field(default=Rarity.COMMON, index=True)
 
-    # 스탯 분배(효과카드 합=STAT_BUDGET=100, none카드=108·프리미엄+8). 정규화가 결정적으로 계산해 저장.
+    # 스탯은 티어 양자화(rulebook cv_target·축 [5,95]) — 같은 코스트=같은 cv.
     base_attack: int = Field(default=25)
     base_health: int = Field(default=25)
     base_speed: int = Field(default=25)

@@ -1,7 +1,7 @@
 """Claude 드래프트 카드 → 검증/정규화(티어 양자화). 순수·결정적."""
 import math
 
-from app.conversion.rulebook import cost_from_cv, cv_of, cv_target
+from app.conversion.rulebook import cost_from_cv, cv_target
 from app.models.canonical_item import ATTACK_MELEE, ATTACK_RANGED
 
 _ELEMENTS = {"metal", "organic", "liquid", "electronic", "mineral"}

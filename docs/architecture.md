@@ -11,7 +11,7 @@
 - GPU: 서버리스(fal.ai/Modal), 확장 시 RunPod
 
 ## 데이터 도메인 (5)
-1. 컬렉션·카탈로그: canonical_item(디덥·고정예산100·디플레), user_card(개인 레이어), effect, deck/deck_card
+1. 컬렉션·카탈로그: canonical_item(디덥·티어 양자화·디플레), user_card(개인 레이어), effect, deck/deck_card
 2. 전투·소셜: match/match_participant(스냅샷 비동기), friendship
 3. 보상·코스메틱: chest/chest_reward, cosmetic/user_cosmetic
 4. 결제·원장: product/purchase, currency_ledger
