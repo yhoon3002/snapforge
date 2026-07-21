@@ -168,13 +168,14 @@ void main() {
   });
 
   test('A2: full-HP 아군은 슬롯을 소비하지 않는다', () {
-    // 힐러(만피) + 만피 아군 2기 + 손상 1기(리스트 끝) → 손상 1기가 회복
+    // 판별력: 이질 maxHp — 만피 저maxHp 2기(hp 22 = 10×2.2)가 손상 유닛(hp 50)보다
+    // raw hp가 낮음 → hp<maxHp 필터가 없으면 만피 2기가 상위 K를 차지해 손상 미회복.
     final src = _unit(9, Owner.me, const Vec2(100, 100),
         effect: EffectId.healAura, special: 30, health: 100); // 만피
-    final full1 = _unit(1, Owner.me, const Vec2(110, 100), health: 100); // 만피
-    final full2 = _unit(2, Owner.me, const Vec2(120, 100), health: 100); // 만피
+    final full1 = _unit(1, Owner.me, const Vec2(110, 100), health: 10); // 만피 hp 22
+    final full2 = _unit(2, Owner.me, const Vec2(120, 100), health: 10); // 만피 hp 22
     final dmg = _unit(3, Owner.me, const Vec2(130, 100), health: 100)..hp = 50;
-    applyPeriodicEffects([src, full1, full2, dmg]); // 손상=리스트 끝
+    applyPeriodicEffects([src, full1, full2, dmg]);
     final heal = 30 * BattleConfig.healPerSecK / BattleConfig.tickRate;
     expect(dmg.hp, closeTo(50 + heal, 1e-9)); // 만피가 슬롯 안 먹음 → 손상 회복
     expect(full1.hp, full1.maxHp); // 만피 불변(슬롯 미소비)
