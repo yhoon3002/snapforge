@@ -153,6 +153,49 @@ void main() {
     expect(tower.hp, 100); // 구조물 X
   });
 
+  test('A2: 손상 3기 중 최저 hp 2기만 회복(K=healMaxTargets)', () {
+    // 힐러(만피=후보 아님) + 손상 아군 3기(hp 10/20/30) 전부 반경 내
+    final src = _unit(9, Owner.me, const Vec2(100, 100),
+        effect: EffectId.healAura, special: 30, health: 100); // 만피
+    final a = _unit(1, Owner.me, const Vec2(110, 100), health: 100)..hp = 10;
+    final b = _unit(2, Owner.me, const Vec2(120, 100), health: 100)..hp = 20;
+    final c = _unit(3, Owner.me, const Vec2(130, 100), health: 100)..hp = 30;
+    applyPeriodicEffects([src, a, b, c]);
+    final heal = 30 * BattleConfig.healPerSecK / BattleConfig.tickRate;
+    expect(a.hp, closeTo(10 + heal, 1e-9)); // 최저 hp → 회복
+    expect(b.hp, closeTo(20 + heal, 1e-9)); // 2번째 최저 → 회복
+    expect(c.hp, 30); // K=2 초과 → 미회복
+  });
+
+  test('A2: full-HP 아군은 슬롯을 소비하지 않는다', () {
+    // 힐러(만피) + 만피 아군 2기 + 손상 1기(리스트 끝) → 손상 1기가 회복
+    final src = _unit(9, Owner.me, const Vec2(100, 100),
+        effect: EffectId.healAura, special: 30, health: 100); // 만피
+    final full1 = _unit(1, Owner.me, const Vec2(110, 100), health: 100); // 만피
+    final full2 = _unit(2, Owner.me, const Vec2(120, 100), health: 100); // 만피
+    final dmg = _unit(3, Owner.me, const Vec2(130, 100), health: 100)..hp = 50;
+    applyPeriodicEffects([src, full1, full2, dmg]); // 손상=리스트 끝
+    final heal = 30 * BattleConfig.healPerSecK / BattleConfig.tickRate;
+    expect(dmg.hp, closeTo(50 + heal, 1e-9)); // 만피가 슬롯 안 먹음 → 손상 회복
+    expect(full1.hp, full1.maxHp); // 만피 불변(슬롯 미소비)
+    expect(full2.hp, full2.maxHp);
+    expect(src.hp, src.maxHp);
+  });
+
+  test('A2: hp 동률은 id 오름차순 타이브레이크', () {
+    // 동일 hp 손상 3기(id 1,2,3, 리스트엔 역순) → id 1,2만 회복
+    final src = _unit(9, Owner.me, const Vec2(100, 100),
+        effect: EffectId.healAura, special: 30, health: 100); // 만피
+    final a = _unit(1, Owner.me, const Vec2(110, 100), health: 100)..hp = 20;
+    final b = _unit(2, Owner.me, const Vec2(120, 100), health: 100)..hp = 20;
+    final c = _unit(3, Owner.me, const Vec2(130, 100), health: 100)..hp = 20;
+    applyPeriodicEffects([src, c, b, a]); // 삽입 역순: 정렬(id)이 선정 결정 증명
+    final heal = 30 * BattleConfig.healPerSecK / BattleConfig.tickRate;
+    expect(a.hp, closeTo(20 + heal, 1e-9)); // id 1 → 회복
+    expect(b.hp, closeTo(20 + heal, 1e-9)); // id 2 → 회복
+    expect(c.hp, 20); // id 3 → 타이브레이크 탈락
+  });
+
   test('explode 단일패스(연쇄 없음): AoE로 죽은 폭발유닛은 안 터짐', () {
     // A(me,explode,hp=0=전투사망) → AoE가 B(ai,explode) 죽임. C(me)는 A 반경밖·B 반경안.
     final a = _unit(1, Owner.me, const Vec2(100, 100),

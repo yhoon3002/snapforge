@@ -61,6 +61,7 @@ class BattleConfig {
   static const double explodeDamageK = 1.2; // AoE = special × K × 상성배수
   static const double auraRadius = 60;
   static const double healPerSecK = 0.6; // healPerTick = special × K / tickRate
+  static const int healMaxTargets = 2; // A2: 틱당 힐 대상 상한(최저 hp K명) — ×N 무한 지탱 차단
   static const double shieldRadius = 55;
   static const double shieldK = 2.0; // shield = special × K
 }

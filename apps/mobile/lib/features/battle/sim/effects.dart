@@ -14,16 +14,31 @@ class CrownDelta {
 }
 
 /// periodic 효과(매 틱) — healAura. id순 호출 전제.
+/// A2: 힐러당 반경 내 손상(hp<maxHp) 아군 유닛 중 최저 hp K명만(동률 id 오름차순).
+/// full-HP는 슬롯 미소비. 다중 힐러는 id순 순회로 결정적(앞 힐러 회복이 뒤 선정에 반영).
 void applyPeriodicEffects(List<Entity> ordered) {
   for (final src in ordered) {
     if (!src.isAlive || src.effect != EffectId.healAura) continue;
     final heal = src.special * BattleConfig.healPerSecK / BattleConfig.tickRate;
     if (heal <= 0) continue;
-    for (final e in ordered) {
-      // 아군 유닛만(구조물 제외)
-      if (e.owner != src.owner || !e.isAlive || e.isStructure) continue;
-      if (e.pos.distanceTo(src.pos) > BattleConfig.auraRadius) continue;
-      e.hp = (e.hp + heal).clamp(0.0, e.maxHp); // 가산+clamp(교환법칙)
+    final candidates = <Entity>[
+      for (final e in ordered)
+        if (e.owner == src.owner &&
+            e.isAlive &&
+            !e.isStructure &&
+            e.hp < e.maxHp &&
+            e.pos.distanceTo(src.pos) <= BattleConfig.auraRadius)
+          e
+    ]..sort((a, b) {
+        final c = a.hp.compareTo(b.hp);
+        return c != 0 ? c : a.id.compareTo(b.id);
+      });
+    final k = candidates.length < BattleConfig.healMaxTargets
+        ? candidates.length
+        : BattleConfig.healMaxTargets;
+    for (var i = 0; i < k; i++) {
+      final e = candidates[i];
+      e.hp = (e.hp + heal).clamp(0.0, e.maxHp); // 가산+clamp
     }
   }
 }
