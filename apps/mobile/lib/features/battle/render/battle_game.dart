@@ -183,7 +183,9 @@ class BattleGame extends FlameGame {
       for (final id in controller.removedThisStep()) {
         final e = prevSnap[id];
         if (e != null && e.effect == EffectId.explode) {
-          _bursts.add(_Burst(e.pos.x, e.pos.y));
+          _bursts.add(_Burst(e.pos.x, e.pos.y, e.element,
+              _creatureColor[e.cardId] ?? colorForElement(e.element),
+              hitSeed(id, id, controller.state.tick)));
         }
       }
       // 회복 → 초록 +X. 틱당 회복이 <1이라(special·K/tickRate) 누적해 정수 도달 시 1회 표시.
@@ -488,23 +490,51 @@ class BattleGame extends FlameGame {
     }
   }
 
+  /// explode 3층: ①지면 진실 반경 링(BattleConfig.explodeRadius=AoE 그대로)
+  /// ②원소 파티클 버스트(drawElementShape 재사용·크리처색) ③초기 백열 코어 플래시.
+  /// 배율·α·duration은 렌더 상수(핫리로드 튜닝 대상, sim 무관).
   void _drawBursts(Canvas canvas, BattleViewport vp) {
     for (final b in _bursts) {
       final prog = b.age / _Burst.duration;
       final a = (1 - prog).clamp(0.0, 1.0);
       final sc = vp.scaleAt(b.y);
       final ground = vp.logicalToScreen(Vec2(b.x, b.y));
-      final c = Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, 14 * sc));
-      final rad = (8 + 38 * prog) * sc;
+
+      // ① 반경 링: 첫 35% ease-out 급팽창 → AoE 반경 유지·페이드 + 옅은 위험구역.
+      final t = (prog / 0.35).clamp(0.0, 1.0);
+      final ringR = BattleConfig.explodeRadius *
+          sc *
+          (0.3 + 0.7 * (1 - (1 - t) * (1 - t)));
+      canvas.drawCircle(ground, ringR,
+          Paint()..color = const Color(0xFFFF8A3D).withValues(alpha: a * 0.12));
       canvas.drawCircle(
-          c,
-          rad,
+          ground,
+          ringR,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 3.0 * sc
             ..color = const Color(0xFFFF8A3D).withValues(alpha: a));
-      canvas.drawCircle(c, rad * 0.5,
-          Paint()..color = const Color(0xFFFFC857).withValues(alpha: a * 0.5));
+
+      // ② 원소 파티클(자산 재사용): 히트이펙트 대비 반경 2.6×·입자 +4·굵기 2.2×.
+      final c =
+          Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, 14 * sc));
+      drawElementShape(canvas, b.element, c,
+          r: kHitBaseRadius * sc * 2.6,
+          p: prog,
+          color: b.color.withValues(alpha: a),
+          sizeUnit: sc * 2.2,
+          particles: kHitParticles + 4,
+          seed: b.seed);
+
+      // ③ 코어 플래시: 첫 30% 백열 팝(발동 순간 시선 앵커).
+      if (prog < 0.3) {
+        final fa = 1 - prog / 0.3;
+        canvas.drawCircle(
+            c,
+            kHitBaseRadius * sc * (0.8 + 1.2 * prog),
+            Paint()
+              ..color = const Color(0xFFFFF3D6).withValues(alpha: 0.9 * fa));
+      }
     }
   }
 
@@ -681,10 +711,13 @@ class _DamageNumber {
   _DamageNumber(this.x, this.y, this.amount, {this.heal = false});
 }
 
-/// 렌더 전용 explode 폭발 버스트(확장 링).
+/// 렌더 전용 explode 폭발 버스트: 진실 반경 링 + 원소 파티클 + 코어 플래시.
 class _Burst {
-  static const double duration = 0.4;
+  static const double duration = 0.55;
   final double x, y;
+  final CardElement element;
+  final Color color;
+  final int seed;
   double age = 0;
-  _Burst(this.x, this.y);
+  _Burst(this.x, this.y, this.element, this.color, this.seed);
 }
