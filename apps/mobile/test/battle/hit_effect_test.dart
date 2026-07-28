@@ -1,5 +1,6 @@
 import 'dart:typed_data';
-import 'dart:ui' show Color;
+import 'dart:ui' as ui;
+import 'dart:ui' show Canvas, Color, Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapforge/features/battle/render/hit_effect.dart';
 import 'package:snapforge/data/models/card_element.dart';
@@ -80,6 +81,38 @@ void main() {
       expect(elementMultiplier(CardElement.metal, CardElement.organic), 1.3);
       expect(elementMultiplier(CardElement.metal, CardElement.metal), 1.0);
       expect(elementMultiplier(CardElement.organic, CardElement.metal), 0.8);
+    });
+  });
+
+  group('drawElementShape 결정성(자산 재사용)', () {
+    Future<Uint8List> raster(int seed) async {
+      final rec = ui.PictureRecorder();
+      final canvas = Canvas(rec);
+      drawElementShape(canvas, CardElement.metal, const Offset(50, 50),
+          r: 30, p: 0.5, color: const Color(0xFFFF8A3D),
+          sizeUnit: 2.0, particles: 10, seed: seed);
+      final img = await rec.endRecording().toImage(100, 100);
+      final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+      return bd!.buffer.asUint8List();
+    }
+
+    test('같은 시드 → 픽셀 동일, 다른 시드 → 상이', () async {
+      final a = await raster(7), b = await raster(7), c = await raster(8);
+      expect(a, equals(b));
+      expect(a, isNot(equals(c)));
+    });
+
+    test('5원소 전부 그려짐(스모크: 비어있지 않음)', () async {
+      for (final el in CardElement.values) {
+        final rec = ui.PictureRecorder();
+        drawElementShape(Canvas(rec), el, const Offset(50, 50),
+            r: 30, p: 0.5, color: const Color(0xFFFFFFFF),
+            sizeUnit: 2.0, particles: 8, seed: 1);
+        final img = await rec.endRecording().toImage(100, 100);
+        final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+        expect(bd!.buffer.asUint8List().any((v) => v != 0), isTrue,
+            reason: '$el 페인터가 아무것도 안 그림');
+      }
     });
   });
 }

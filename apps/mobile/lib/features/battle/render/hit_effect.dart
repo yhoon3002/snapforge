@@ -96,15 +96,32 @@ void drawHitEffect(Canvas canvas, HitEffect e, BattleViewport vp) {
   final ground = vp.logicalToScreen(Vec2(e.x, e.y));
   final c = Offset(ground.dx, FieldSpriteGeometry.bodyMidY(ground, 14 * sc));
   final scale = e.mult; // 위계: 0.8/1.0/1.3
-  final r = kHitBaseRadius * sc * scale;
-  final color = e.color.withValues(alpha: a);
-  final j = _Jitter(e.seed);
-  final k = kHitParticles + (scale >= 1.3 ? 3 : 0); // 상성 시 입자 추가(위계)
-  switch (e.shape) {
+  drawElementShape(canvas, e.shape, c,
+      r: kHitBaseRadius * sc * scale,
+      p: p,
+      color: e.color.withValues(alpha: a),
+      sizeUnit: sc * scale,
+      particles: kHitParticles + (scale >= 1.3 ? 3 : 0), // 상성 시 입자 추가(위계)
+      seed: e.seed);
+}
+
+/// 원소별 파티클 형태 페인터 — 히트이펙트·폭발 버스트 공용 자산.
+/// [r]=최종 반경(뷰포트/위계 스케일 적용 후), [p]=진행 0..1, [color]=알파 적용된 최종색,
+/// [sizeUnit]=입자 크기·스트로크 굵기 단위(히트이펙트에선 sc*scale), [seed]=결정적 지터.
+void drawElementShape(Canvas canvas, CardElement shape, Offset c,
+    {required double r,
+    required double p,
+    required Color color,
+    required double sizeUnit,
+    required int particles,
+    required int seed}) {
+  final j = _Jitter(seed);
+  final k = particles;
+  switch (shape) {
     case CardElement.metal:
       final paint = Paint()
         ..color = color
-        ..strokeWidth = 1.6 * sc * scale
+        ..strokeWidth = 1.6 * sizeUnit
         ..strokeCap = StrokeCap.round;
       for (int i = 0; i < k; i++) {
         final ang = (i / k) * 2 * math.pi + j.next() * 0.6;
@@ -119,14 +136,14 @@ void drawHitEffect(Canvas canvas, HitEffect e, BattleViewport vp) {
         final ang = (i / k) * 2 * math.pi + j.next() * 0.8;
         final d = r * (0.2 + 0.9 * p);
         canvas.drawCircle(c + Offset(math.cos(ang) * d, math.sin(ang) * d),
-            (2.4 * sc * scale) * (1 - p * 0.6), paint);
+            (2.4 * sizeUnit) * (1 - p * 0.6), paint);
       }
       break;
     case CardElement.electronic:
       final paint = Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5 * sc * scale;
+        ..strokeWidth = 1.5 * sizeUnit;
       for (int arm = 0; arm < 3; arm++) {
         final base = (arm / 3) * 2 * math.pi + j.next() * 0.5;
         final path = Path()..moveTo(c.dx, c.dy);
@@ -145,7 +162,7 @@ void drawHitEffect(Canvas canvas, HitEffect e, BattleViewport vp) {
         final ang = (i / k) * 2 * math.pi + j.next() * 0.6;
         final d = r * (0.3 + 0.8 * p);
         final cx = c.dx + math.cos(ang) * d, cy = c.dy + math.sin(ang) * d;
-        final sz = (3.0 * sc * scale) * (1 - p * 0.5);
+        final sz = (3.0 * sizeUnit) * (1 - p * 0.5);
         final rot = j.next() * math.pi;
         final path = Path();
         for (int v = 0; v < 3; v++) {
@@ -161,12 +178,12 @@ void drawHitEffect(Canvas canvas, HitEffect e, BattleViewport vp) {
       final paint = Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4 * sc * scale;
+        ..strokeWidth = 1.4 * sizeUnit;
       for (int i = 0; i < k; i++) {
         final ang = (i / k) * 2 * math.pi + j.next() * 0.7;
         final d = r * (0.25 + 0.8 * p);
         final cx = c.dx + math.cos(ang) * d, cy = c.dy + math.sin(ang) * d;
-        final leaf = (3.2 * sc * scale) * (1 - p * 0.5);
+        final leaf = (3.2 * sizeUnit) * (1 - p * 0.5);
         canvas.drawArc(
             Rect.fromCircle(center: Offset(cx, cy), radius: leaf),
             ang, math.pi, false, paint);
