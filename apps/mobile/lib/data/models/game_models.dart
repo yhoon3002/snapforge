@@ -12,8 +12,7 @@ export 'effect_id.dart';
 const int kMaxDeckSize = 8;
 
 /// 덱 예산 상한.
-const int kDeckBudgetMax = 40; // 8장 × 실물 평균 cost ~5(드라이런). CR 문법(사이클+주력+윈컨) 전 아키타입 성립, 무사이클 중헤비 스택(44+) 차단. (명시4 재산정 2026-07-28)
-// TODO(balance-명시4): 티어형 전환 후 실사진 실분포 확인 시 재산정 — 지금 변경 금지.
+const int kDeckBudgetMax = 40; // 8장 × 실물 평균 cost ~5(드라이런). CR 문법(사이클+주력+윈컨) 전 아키타입 성립, 무사이클 중헤비 스택(44+) 차단. (명시4 재산정 2026-07-28; 실사진 실분포 누적 후 2차 재산정 후보)
 
 /// 전투 성립 최소 장수 = BattleConfig.handSize(현재 4). 이 값 미만이면 손패를 못 채워 전투 불가.
 /// (sim import 회피 위해 여기 상수로 두고, 드리프트는 가드 테스트로 방지.)
