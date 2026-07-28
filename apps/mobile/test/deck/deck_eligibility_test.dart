@@ -49,7 +49,7 @@ void main() {
     });
     test('예산 초과면 예산 사유', () {
       // special 높음 → deckCost 큼(티어형 CV: none의 special 가중 0.2라 클램프 9 도달에 special>=350 필요 —
-      // 25/25/25/400 → cost=9 보장해 6*9+9=63>58 재현).
+      // 25/25/25/400 → cost=9 보장해 6*9+9=63>40 재현).
       final draft = [for (var i = 0; i < 6; i++) _c('b$i', special: 400)];
       final c = _c('m', special: 400);
       expect(pickerBlockReason(c, draft, selected: false), contains('예산'));

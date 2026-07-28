@@ -60,9 +60,9 @@ void main() {
   // deckCostForRarity 그룹 제거 — T1: 함수 삭제됨(costFromStats로 대체).
 
   group('상수', () {
-    test('덱 크기 8, 예산 상한 58', () {
+    test('덱 크기 8, 예산 상한 40', () {
       expect(kMaxDeckSize, 8);
-      expect(kDeckBudgetMax, 58);
+      expect(kDeckBudgetMax, 40); // 명시4 재산정(2026-07-28)
     });
   });
 
@@ -87,17 +87,17 @@ void main() {
     });
 
     test('8장 + 예산 이내면 저장 가능', () {
-      // 8장 × cost(5) = 40 ≤ 58 → 저장 가능
+      // 8장 × cost(5) = 40 ≤ 40 → 경계 정확히 통과(저장 가능)
       final deck = _deckOf(List.filled(8, CardRarity.common));
       expect(canSaveDeck(deck), isTrue);
       expect(deckSaveBlockReason(deck), isNull);
     });
 
     test('8장이어도 예산 초과면 저장 불가 + 사유', () {
-      // cost-9 카드 × 8 = 72 > 58, 초과 = 14
+      // cost-9 카드 × 8 = 72 > 40, 초과 = 32
       final deck = [for (var i = 0; i < 8; i++) _card9('c$i')];
       expect(canSaveDeck(deck), isFalse);
-      expect(deckSaveBlockReason(deck), '예산 초과 14');
+      expect(deckSaveBlockReason(deck), '예산 초과 32');
     });
 
     test('8장 초과면 두 함수가 일관되게 저장 불가 + 사유', () {
@@ -109,12 +109,12 @@ void main() {
 
   group('wouldExceedBudget', () {
     test('예산 한계 직전 후보 추가 판정', () {
-      // 6장 × cost(9) = 54 → 직전
-      final draft = [for (var i = 0; i < 6; i++) _card9('c$i')];
-      expect(deckBudget(draft), 54);
-      // cost(4) 추가 → 58, 초과 아님
+      // 4장 × cost(9) = 36 → 직전
+      final draft = [for (var i = 0; i < 4; i++) _card9('c$i')];
+      expect(deckBudget(draft), 36);
+      // cost(4) 추가 → 40, 초과 아님(경계)
       expect(wouldExceedBudget(draft, _card4('x')), isFalse);
-      // cost(5) 추가 → 59, 초과
+      // cost(5) 추가 → 41, 초과
       expect(wouldExceedBudget(draft, _card('y', CardRarity.common)), isTrue);
     });
   });
